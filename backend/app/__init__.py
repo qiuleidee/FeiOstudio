@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.1.1"
 APP_NAME = "FeiOStudio"
 UPDATE_SERVER_URL = "http://103.45.143.208:19080"
 

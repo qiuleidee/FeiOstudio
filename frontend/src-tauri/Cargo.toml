@@ -1,6 +1,6 @@
 [package]
 name = "feio-studio"
-version = "1.1.0"
+version = "1.1.1"
 description = "FeiOStudio 飞鸥办公助手 — 六合一全能本地办公工作台"
 authors = ["FeiOStudio"]
 edition = "2021"
