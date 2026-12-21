@@ -361,6 +361,8 @@ export default function App() {
             <DashboardPage
               onNavigate={handleJumpTo}
               onOpenSearch={() => setShowSearch(true)}
+              onOpenTasks={() => setShowTasks(true)}
+              onOpenSettings={() => setShowSettings(true)}
               onSmartRouteFiles={(fs, t) => handleRelayFiles(t || 'seal', fs)}
             />
           )}
