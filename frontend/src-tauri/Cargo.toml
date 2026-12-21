@@ -1,0 +1,15 @@
+[package]
+name = "feio-studio"
+version = "1.0.10"
+description = "FeiOStudio 飞鸥办公助手 — 六合一全能本地办公工作台 (By.邱磊)"
+authors = ["邱磊"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -1,0 +1,50 @@
+﻿# FeiOStudio 一键构建脚本：同步产出绿色便携版 (--onedir 秒开) + 增量热更新包 + NSIS 全量安装包
+$ErrorActionPreference = "Stop"
+$Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$PkgJson = Get-Content "$Root\frontend\package.json" -Raw | ConvertFrom-Json
+$Version = $PkgJson.version
+
+Write-Host "=== [1/4] 打包 Python 便携引擎 (--onedir 秒开) ===" -ForegroundColor Cyan
+Set-Location "$Root\backend"
+.\.venv\Scripts\pyinstaller.exe --noconfirm --clean --onedir --noconsole `
+  --name feio-engine `
+  --icon "$Root\frontend\src-tauri\icons\icon.ico" `
+  --exclude-module onnxruntime `
+  --exclude-module pymupdf4llm `
+  --exclude-module pymupdf_layout `
+  --exclude-module pytest `
+  --exclude-module tkinter `
+  --collect-submodules pyhanko `
+  --collect-submodules pyhanko_certvalidator `
+  --collect-data docx `
+  --collect-data tzdata `
+  run_engine.py
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller 打包失败，退出码：$LASTEXITCODE" }
+
+Write-Host "=== [2/4] 构建 Tauri Release 主程序与 NSIS 安装包 (v$Version) ===" -ForegroundColor Cyan
+Set-Location "$Root\frontend"
+npx tauri build --bundles nsis
+if ($LASTEXITCODE -ne 0) { throw "Tauri 构建失败，退出码：$LASTEXITCODE" }
+
+Write-Host "=== [3/4] 组装绿色便携目录版与增量热更新包 ===" -ForegroundColor Cyan
+$PortDir = "$Root\release\FeiOStudio_Portable"
+if (Test-Path $PortDir) { Remove-Item $PortDir -Recurse -Force }
+New-Item -ItemType Directory -Force -Path "$PortDir\engine","$PortDir\bin" | Out-Null
+Copy-Item "$Root\frontend\src-tauri\target\release\feio-studio.exe" "$PortDir\FeiOStudio.exe" -Force
+Copy-Item "$Root\backend\dist\feio-engine\*" "$PortDir\engine\" -Recurse -Force
+if (Test-Path "$Root\bin\ffmpeg.exe") { Copy-Item "$Root\bin\ffmpeg.exe" "$PortDir\bin\" -Force }
+if (Test-Path "$Root\bin\ffprobe.exe") { Copy-Item "$Root\bin\ffprobe.exe" "$PortDir\bin\" -Force }
+
+$PatchZip = "$Root\release\patch_$Version.zip"
+if (Test-Path $PatchZip) { Remove-Item $PatchZip -Force }
+Compress-Archive -Path "$PortDir\FeiOStudio.exe","$PortDir\engine" -DestinationPath $PatchZip -CompressionLevel Optimal
+
+Write-Host "=== [4/4] 归档 NSIS 安装包 ===" -ForegroundColor Cyan
+$NsisSrc = Get-ChildItem "$Root\frontend\src-tauri\target\release\bundle\nsis\*-setup.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($NsisSrc) {
+  $NsisDst = "$Root\release\FeiOStudio_Setup_$Version.exe"
+  Copy-Item $NsisSrc.FullName $NsisDst -Force
+  Write-Host "NSIS 安装包已生成：$NsisDst" -ForegroundColor Green
+}
+
+Write-Host "=== 构建全部完成：便携版($PortDir) + 补丁包($PatchZip) + NSIS 安装包 ===" -ForegroundColor Green

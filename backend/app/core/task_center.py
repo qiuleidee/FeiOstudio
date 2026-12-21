@@ -1,0 +1,160 @@
+"""
+FeiOStudio 全局异步任务中心 (S02)
+统一管理 6 大业务模块的后台长耗时任务，支持跨模块状态查询、随时安全取消、
+产出文件汇总（供一键发送到下一模块使用）以及退出前活跃任务防误关检测。
+"""
+from __future__ import annotations
+
+import threading
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Callable, Optional
+
+from app.core.storage import AppStorage
+
+
+def _now() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+@dataclass
+class GlobalTaskItem:
+    source_path: str
+    output_path: str = ""
+    status: str = "pending"  # pending | running | success | failed | cancelled
+    message: str = ""
+    duration_ms: int = 0
+    extra: dict = field(default_factory=dict)
+
+    def to_dict(self) -> dict:
+        return {
+            "source_path": self.source_path,
+            "output_path": self.output_path,
+            "status": self.status,
+            "message": self.message,
+            "duration_ms": self.duration_ms,
+            "extra": self.extra,
+        }
+
+
+@dataclass
+class GlobalTaskRecord:
+    task_id: str
+    module: str
+    title: str
+    total: int
+    status: str = "running"  # running | completed | cancelled | failed
+    completed: int = 0
+    success_count: int = 0
+    failed_count: int = 0
+    progress_percent: int = 0
+    created_at: str = field(default_factory=_now)
+    finished_at: Optional[str] = None
+    items: list[GlobalTaskItem] = field(default_factory=list)
+    cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
+    lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def to_dict(self) -> dict:
+        with self.lock:
+            out_files = [it.output_path for it in self.items if it.status == "success" and it.output_path]
+            return {
+                "task_id": self.task_id,
+                "module": self.module,
+                "title": self.title,
+                "status": self.status,
+                "total": self.total,
+                "completed": self.completed,
+                "success_count": self.success_count,
+                "failed_count": self.failed_count,
+                "progress_percent": self.progress_percent,
+                "created_at": self.created_at,
+                "finished_at": self.finished_at,
+                "output_files": out_files,
+                "items": [it.to_dict() for it in self.items],
+            }
+
+
+class GlobalTaskCenter:
+    """全局异步任务管理器"""
+
+    def __init__(self, storage: AppStorage) -> None:
+        self.storage = storage
+        self._tasks: dict[str, GlobalTaskRecord] = {}
+        self._order: list[str] = []
+        self._lock = threading.Lock()
+
+    def create_task(self, module: str, title: str, source_paths: list[str]) -> GlobalTaskRecord:
+        tid = uuid.uuid4().hex[:12]
+        rec = GlobalTaskRecord(
+            task_id=tid,
+            module=module,
+            title=title,
+            total=len(source_paths),
+            items=[GlobalTaskItem(source_path=p) for p in source_paths],
+        )
+        with self._lock:
+            self._tasks[tid] = rec
+            self._order.insert(0, tid)
+            # 最多保留最近 50 个任务记录
+            if len(self._order) > 50:
+                old_id = self._order.pop()
+                self._tasks.pop(old_id, None)
+        return rec
+
+    def run_in_background(self, rec: GlobalTaskRecord, runner: Callable[[GlobalTaskRecord], None]) -> dict:
+        def _wrap() -> None:
+            try:
+                runner(rec)
+            except Exception as exc:
+                with rec.lock:
+                    rec.status = "failed"
+                    rec.finished_at = _now()
+                    for it in rec.items:
+                        if it.status in ("pending", "running"):
+                            it.status = "failed"
+                            it.message = str(exc)
+            finally:
+                with rec.lock:
+                    if rec.status == "running":
+                        rec.status = "cancelled" if rec.cancel_event.is_set() else "completed"
+                    rec.progress_percent = 100
+                    rec.finished_at = rec.finished_at or _now()
+                    sample_out = next((i.output_path for i in rec.items if i.output_path), "")
+                    self.storage.append_audit_log(
+                        {
+                            "task_id": rec.task_id,
+                            "module": rec.module,
+                            "title": rec.title,
+                            "status": rec.status,
+                            "total": rec.total,
+                            "success_count": rec.success_count,
+                            "failed_count": rec.failed_count,
+                            "output_dir": str(sample_out),
+                        }
+                    )
+
+        t = threading.Thread(target=_wrap, daemon=True)
+        t.start()
+        return rec.to_dict()
+
+    def get_task(self, task_id: str) -> Optional[dict]:
+        rec = self._tasks.get(task_id)
+        return rec.to_dict() if rec else None
+
+    def list_tasks(self, limit: int = 20) -> list[dict]:
+        with self._lock:
+            ids = self._order[:limit]
+        return [self._tasks[i].to_dict() for i in ids if i in self._tasks]
+
+    def active_count(self) -> int:
+        with self._lock:
+            recs = list(self._tasks.values())
+        return sum(1 for r in recs if r.status == "running")
+
+    def cancel_task(self, task_id: str) -> Optional[dict]:
+        rec = self._tasks.get(task_id)
+        if not rec:
+            return None
+        rec.cancel_event.set()
+        return rec.to_dict()

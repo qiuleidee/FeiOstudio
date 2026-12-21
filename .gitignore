@@ -1,0 +1,36 @@
+# ===== 私密配置（严禁提交） =====
+.env.deploy
+.env
+.env.*
+
+# ===== Python =====
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/build/
+backend/dist/
+
+# ===== 前端 / Tauri =====
+node_modules/
+frontend/dist/
+frontend/src-tauri/target/
+*.tsbuildinfo
+
+# ===== 构建产物与发布包 =====
+release/
+build/
+dist/
+target/
+
+# ===== 超过 GitHub 100MB 限制的第三方二进制（见 bin/README.md 获取方式） =====
+bin/*.exe
+
+# ===== 运行时数据与日志 =====
+data/
+*.log
+
+# ===== 系统杂项 =====
+Thumbs.db
+Desktop.ini
+.DS_Store
