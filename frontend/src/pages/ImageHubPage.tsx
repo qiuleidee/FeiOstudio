@@ -205,7 +205,7 @@ export const ImageHubPage: React.FC<{
           </main>
 
           {/* 右栏：实时参数面板 */}
-          <aside className="w-[265px] shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 flex flex-col justify-between">
+          <aside className="w-[260px] shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 flex flex-col justify-between gap-3 overflow-y-auto">
             {canvasMode === 'idcard' ? (
               <>
                 <div className="space-y-3">
@@ -306,7 +306,7 @@ export const ImageHubPage: React.FC<{
             ) : convFiles.length === 0 ? (
               <div className="text-slate-400">请在左侧选择一批图片进行批量格式转换</div>
             ) : (
-              <div className="grid grid-cols-3 lg:grid-cols-5 gap-3 w-full self-start">
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 w-full self-start">
                 {convFiles.map((f, i) => (
                   <div key={`${f}-${i}`} className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col items-center gap-1.5">
                     <img src={`${API_BASE}/api/imgtools/thumb?path=${encodeURIComponent(f)}&size=160`} alt="" className="h-24 object-contain rounded" />

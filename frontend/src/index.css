@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  input, select, textarea {
+    min-width: 0;
+  }
+}
+
 @layer utilities {
   .checkerboard-bg {
     background-color: #ffffff;

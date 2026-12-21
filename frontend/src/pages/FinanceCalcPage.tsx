@@ -331,59 +331,69 @@ export const FinanceCalcPage: React.FC<{ subTabReq?: SubTabRequest | null }> = (
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
                   {vendorRanked.rows.map((v) => {
                     const isBest = v.id === vendorRanked.bestId;
                     const barW = Math.max(15, Math.round((v.netCost / vendorRanked.maxCost) * 100));
                     return (
                       <div
                         key={v.id}
-                        className={`p-2.5 rounded-lg border space-y-1.5 ${
+                        className={`p-2.5 rounded-lg border space-y-2 min-w-0 overflow-hidden ${
                           isBest
                             ? 'border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/20'
                             : 'border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/40'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center justify-between gap-1 min-w-0">
                           <input
                             value={v.name}
                             onChange={(e) => setVendors((arr) => arr.map((x) => (x.id === v.id ? { ...x, name: e.target.value } : x)))}
-                            className="font-semibold bg-transparent outline-none flex-1 min-w-0"
+                            className="font-semibold bg-transparent outline-none flex-1 min-w-0 truncate"
                           />
                           {isBest && <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-600 text-white shrink-0">最优推荐</span>}
                           {vendors.length > 2 && (
-                            <button onClick={() => setVendors((arr) => arr.filter((x) => x.id !== v.id))} className="text-slate-400 hover:text-red-500">
+                            <button onClick={() => setVendors((arr) => arr.filter((x) => x.id !== v.id))} className="text-slate-400 hover:text-red-500 shrink-0">
                               <Trash2 className="w-3 h-3" />
                             </button>
                           )}
                         </div>
-                        <div className="flex gap-1">
-                          <input
-                            type="number"
-                            value={v.price}
-                            onChange={(e) => setVendors((arr) => arr.map((x) => (x.id === v.id ? { ...x, price: Number(e.target.value) } : x)))}
-                            className="flex-1 px-2 py-1 rounded border bg-white dark:bg-slate-950 font-mono"
-                          />
-                          <select
-                            value={v.type}
-                            onChange={(e) => setVendors((arr) => arr.map((x) => (x.id === v.id ? { ...x, type: e.target.value as 'special' | 'normal' } : x)))}
-                            className="px-1.5 py-1 rounded border bg-white dark:bg-slate-950"
-                          >
-                            <option value="special">专票</option>
-                            <option value="normal">普票</option>
-                          </select>
-                          <input
-                            type="number"
-                            value={v.rate}
-                            onChange={(e) => setVendors((arr) => arr.map((x) => (x.id === v.id ? { ...x, rate: Number(e.target.value) } : x)))}
-                            className="w-12 px-1 py-1 rounded border bg-white dark:bg-slate-950 font-mono"
-                          />
-                          <span className="self-center">%</span>
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] text-slate-400 shrink-0">含税报价</span>
+                            <input
+                              type="number"
+                              value={v.price}
+                              onChange={(e) => setVendors((arr) => arr.map((x) => (x.id === v.id ? { ...x, price: Number(e.target.value) } : x)))}
+                              className="flex-1 min-w-0 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                            />
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              value={v.type}
+                              onChange={(e) => setVendors((arr) => arr.map((x) => (x.id === v.id ? { ...x, type: e.target.value as 'special' | 'normal' } : x)))}
+                              className="flex-1 min-w-0 px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                            >
+                              <option value="special">专票（可抵扣）</option>
+                              <option value="normal">普票（不可抵）</option>
+                            </select>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <input
+                                type="number"
+                                value={v.rate}
+                                onChange={(e) => setVendors((arr) => arr.map((x) => (x.id === v.id ? { ...x, rate: Number(e.target.value) } : x)))}
+                                className="w-14 px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-center"
+                              />
+                              <span className="text-slate-500">%</span>
+                            </div>
+                          </div>
                         </div>
-                        <div className="space-y-1">
-                          <div className="flex justify-between text-[11px]">
-                            <span className="text-slate-500">可抵 ¥{v.deductVat} + 附加 ¥{v.saveSur}</span>
-                            <b className="font-mono text-slate-900 dark:text-white">净成本 ¥{v.netCost.toLocaleString()}</b>
+                        <div className="space-y-1 pt-0.5 border-t border-slate-200/70 dark:border-slate-800">
+                          <div className="flex items-center justify-between text-[11px] gap-1">
+                            <span className="text-slate-500 truncate">可抵 ¥{v.deductVat} · 附加 ¥{v.saveSur}</span>
+                          </div>
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-slate-500">税后净成本</span>
+                            <b className="font-mono text-slate-900 dark:text-white">¥ {v.netCost.toLocaleString()}</b>
                           </div>
                           <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                             <div className={`h-full ${isBest ? 'bg-emerald-500' : 'bg-ocean-500/70'}`} style={{ width: `${barW}%` }} />
@@ -499,8 +509,22 @@ export const FinanceCalcPage: React.FC<{ subTabReq?: SubTabRequest | null }> = (
                 <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
                   <div className="font-bold text-sm text-ocean-700 dark:text-blue-300">应交增值税·附加税 & 个人代开税费</div>
                   <div className="grid grid-cols-2 gap-2">
-                    <div className="flex gap-1"><input type="number" value={vsOutIncl} onChange={(e) => setVsOutIncl(Number(e.target.value))} className="flex-1 px-2 py-1 rounded border bg-white dark:bg-slate-950 font-mono" placeholder="销项含税" /><input type="number" value={vsOutRate} onChange={(e) => setVsOutRate(Number(e.target.value))} className="w-12 px-1 py-1 rounded border bg-white dark:bg-slate-950 font-mono" />%</div>
-                    <div className="flex gap-1"><input type="number" value={vsInIncl} onChange={(e) => setVsInIncl(Number(e.target.value))} className="flex-1 px-2 py-1 rounded border bg-white dark:bg-slate-950 font-mono" placeholder="进项专票" /><input type="number" value={vsInRate} onChange={(e) => setVsInRate(Number(e.target.value))} className="w-12 px-1 py-1 rounded border bg-white dark:bg-slate-950 font-mono" />%</div>
+                    <div className="space-y-1 min-w-0">
+                      <label className="text-[11px] text-slate-500 block">销项含税额 / 税率%</label>
+                      <div className="flex items-center gap-1">
+                        <input type="number" value={vsOutIncl} onChange={(e) => setVsOutIncl(Number(e.target.value))} className="flex-1 min-w-0 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
+                        <input type="number" value={vsOutRate} onChange={(e) => setVsOutRate(Number(e.target.value))} className="w-12 px-1 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-center shrink-0" />
+                        <span className="shrink-0">%</span>
+                      </div>
+                    </div>
+                    <div className="space-y-1 min-w-0">
+                      <label className="text-[11px] text-slate-500 block">进项专票额 / 税率%</label>
+                      <div className="flex items-center gap-1">
+                        <input type="number" value={vsInIncl} onChange={(e) => setVsInIncl(Number(e.target.value))} className="flex-1 min-w-0 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
+                        <input type="number" value={vsInRate} onChange={(e) => setVsInRate(Number(e.target.value))} className="w-12 px-1 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-center shrink-0" />
+                        <span className="shrink-0">%</span>
+                      </div>
+                    </div>
                   </div>
                   <div className="flex items-center gap-3">
                     <select value={vsUrban} onChange={(e) => setVsUrban(Number(e.target.value))} className="px-1.5 py-0.5 rounded border bg-white dark:bg-slate-950">
@@ -844,7 +868,7 @@ export const FinanceCalcPage: React.FC<{ subTabReq?: SubTabRequest | null }> = (
         </div>
 
         {/* 右侧常驻：测算草稿本与汇报话术汇总栏 */}
-        <aside className="w-[290px] shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col">
+        <aside className="w-[260px] shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col">
           <div className="px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
             <div className="font-semibold text-xs flex items-center gap-1.5">
               <ClipboardList className="w-3.5 h-3.5 text-ocean-600" /> 测算草稿本 ({drafts.length})

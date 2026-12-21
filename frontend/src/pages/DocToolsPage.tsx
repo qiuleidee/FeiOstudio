@@ -327,7 +327,7 @@ export const DocToolsPage: React.FC<{
             ) : !singlePdf ? (
               <div className="h-full flex items-center justify-center text-slate-400">请在左侧选择 PDF 文档，缩略图将自动平铺显示在此画布</div>
             ) : (
-              <div className="grid grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
                 {singlePages.map((pg, i) => (
                   <div
                     key={`${pg.index}-${i}`}
@@ -368,7 +368,7 @@ export const DocToolsPage: React.FC<{
           </main>
 
           {/* 右栏：批量快捷操作与导出 */}
-          <aside className="w-[250px] shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 flex flex-col justify-between">
+          <aside className="w-[240px] shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 flex flex-col justify-between gap-3 overflow-y-auto">
             <div className="space-y-3">
               <div className="font-bold text-slate-700 dark:text-slate-200">参数与批量操作</div>
               {pdfMode === 'merge' && (
