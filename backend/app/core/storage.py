@@ -47,6 +47,7 @@ class AppStorage:
         self.logs_path = self.base_dir / "audit_logs.json"
         self.security_path = self.base_dir / "security.json"
         self.prefs_path = self.base_dir / "preferences.json"
+        self.task_history_path = self.base_dir / "task_history.json"
 
         for d in (self.seals_dir, self.certs_dir, self.cache_dir, self.updates_dir):
             d.mkdir(parents=True, exist_ok=True)
@@ -382,3 +383,14 @@ class AppStorage:
                     (self.seals_dir / fname).write_bytes(zf.read(member))
                     restored_files += 1
         return {"restored_files": restored_files, "seal_count": len(self.list_seals())}
+
+    # ---------- 全局任务历史持久化 (D1) ----------
+
+    def load_task_history(self, limit: int = 50) -> list[dict]:
+        data = self._read_json(self.task_history_path, [])
+        if not isinstance(data, list):
+            return []
+        return data[:limit]
+
+    def save_task_history(self, records: list[dict], limit: int = 50) -> None:
+        self._write_json(self.task_history_path, records[:limit])

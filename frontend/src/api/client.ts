@@ -44,8 +44,10 @@ export const coreApi = {
       active_progress?: number;
     }>('/api/health'),
 
-  listTasks: (limit = 20) =>
-    apiFetch<{ active_count: number; tasks: GlobalTaskRecord[] }>(`/api/tasks?limit=${limit}`),
+  listTasks: (limit = 30, module?: string) =>
+    apiFetch<{ active_count: number; tasks: GlobalTaskRecord[] }>(
+      `/api/tasks?limit=${limit}${module ? `&module=${encodeURIComponent(module)}` : ''}`,
+    ),
 
   getTask: (taskId: string) => apiFetch<GlobalTaskRecord>(`/api/tasks/${taskId}`),
 

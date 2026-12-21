@@ -1,16 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  Calculator,
   CloudDownload,
   Droplets,
   FileArchive,
+  FileText,
+  FolderCog,
   Home,
   Lock,
   Moon,
   Printer,
   ScanLine,
+  Search,
   Settings,
-  ShieldAlert,
   ShieldCheck,
   Stamp,
   Sun,
@@ -27,13 +30,16 @@ import {
   UpdateModal,
 } from './components/CommonUI';
 import { GuideHelpButton, ModuleOnboarding } from './components/ModuleOnboarding';
+import { QuickSearchModal } from './components/QuickSearchModal';
 import { CompressorPage } from './pages/CompressorPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { DocToolsPage } from './pages/DocToolsPage';
+import { FileHubPage } from './pages/FileHubPage';
+import { FinanceCalcPage } from './pages/FinanceCalcPage';
+import { ImageHubPage } from './pages/ImageHubPage';
 import { InvoicePage } from './pages/InvoicePage';
-import { MetadataPage } from './pages/MetadataPage';
 import { SealPage } from './pages/SealPage';
 import { WatermarkPage } from './pages/WatermarkPage';
-import { WhiteboardPage } from './pages/WhiteboardPage';
 import {
   APP_AUTHOR,
   APP_NAME,
@@ -44,17 +50,20 @@ import {
   type AppLockStatus,
   type ModuleId,
   type RelayPayload,
+  type SubTabRequest,
   type UpdateCheckResult,
 } from './types/common';
 
-const NAV_ITEMS: { id: ModuleId; label: string; icon: React.ReactNode }[] = [
-  { id: 'dashboard', label: '工作台', icon: <Home className="w-4 h-4" /> },
-  { id: 'seal', label: '骑缝签章', icon: <Stamp className="w-4 h-4" /> },
-  { id: 'whiteboard', label: '白板增强', icon: <ScanLine className="w-4 h-4" /> },
-  { id: 'metadata', label: '属性脱敏', icon: <ShieldAlert className="w-4 h-4" /> },
-  { id: 'invoice', label: '发票打印', icon: <Printer className="w-4 h-4" /> },
-  { id: 'compressor', label: '全能压缩', icon: <FileArchive className="w-4 h-4" /> },
-  { id: 'watermark', label: '批量水印', icon: <Droplets className="w-4 h-4" /> },
+const NAV_ITEMS: { id: ModuleId; label: string; tip: string; icon: React.ReactNode }[] = [
+  { id: 'dashboard', label: '工作台', tip: '工作台首页与全局速搜', icon: <Home className="w-4 h-4" /> },
+  { id: 'seal', label: '骑缝签章', tip: '骑缝与电子签章', icon: <Stamp className="w-4 h-4" /> },
+  { id: 'whiteboard', label: '白板图像', tip: '白板扫描 · 拼图证件 · 格式图标', icon: <ScanLine className="w-4 h-4" /> },
+  { id: 'metadata', label: '文件工具', tip: '属性脱敏 · 批量改名 · 压缩包箱', icon: <FolderCog className="w-4 h-4" /> },
+  { id: 'invoice', label: '发票打印', tip: '电子发票 A4 拼版打印', icon: <Printer className="w-4 h-4" /> },
+  { id: 'compressor', label: '全能压缩', tip: 'PDF / 视频 / 图片 / Office 压缩', icon: <FileArchive className="w-4 h-4" /> },
+  { id: 'watermark', label: '批量水印', tip: '图片 / 视频 / PDF 多图层水印', icon: <Droplets className="w-4 h-4" /> },
+  { id: 'doctools', label: '文档工具', tip: 'PDF整理 · 格式互转 · 提取表格 · 文档比对 · 信息提取 · 文本清洗', icon: <FileText className="w-4 h-4" /> },
+  { id: 'finance', label: '财税速算', tip: '发票税点 · 金额大写 · 报价利润 · 违约分期 · 个税薪酬 · 工期换算', icon: <Calculator className="w-4 h-4" /> },
 ];
 
 export default function App() {
@@ -73,7 +82,16 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showLockCfg, setShowLockCfg] = useState(false);
   const [showUpdate, setShowUpdate] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
   const [guideTick, setGuideTick] = useState(0);
+  const [subTabReqs, setSubTabReqs] = useState<Partial<Record<ModuleId, SubTabRequest>>>({});
+
+  const handleJumpTo = useCallback((mod: ModuleId, subTab?: string) => {
+    setActiveMod(mod);
+    if (subTab) {
+      setSubTabReqs((prev) => ({ ...prev, [mod]: { tab: subTab, tick: Date.now() } }));
+    }
+  }, []);
 
   // 跨模块一键流转总线 + 温和提示条
   const [relay, setRelay] = useState<RelayPayload | null>(null);
@@ -151,14 +169,17 @@ export default function App() {
     };
   }, [checkUpdateNow]);
 
-  // 全局快捷键 Ctrl+1~6 切模块、Ctrl+L 锁屏
+  // 全局快捷键 Ctrl+1~8 切模块、Ctrl+K 功能速搜、Ctrl+L 锁屏
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       lastActRef.current = Date.now();
-      if (e.ctrlKey && e.key >= '1' && e.key <= '6') {
+      if (e.ctrlKey && e.key >= '1' && e.key <= '8') {
         e.preventDefault();
         const mod = WORK_MODULES[Number(e.key) - 1];
         if (mod) setActiveMod(mod.id);
+      } else if (e.ctrlKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowSearch((s) => !s);
       } else if (e.ctrlKey && e.key.toLowerCase() === 'l' && lockStatus.enabled) {
         e.preventDefault();
         setIsLocked(true);
@@ -249,6 +270,15 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-1.5 text-xs shrink-0">
+          <button
+            onClick={() => setShowSearch(true)}
+            className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-ocean-500 text-slate-500 flex items-center gap-1.5"
+            title="快速搜索任意功能 (Ctrl+K)"
+          >
+            <Search className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">搜功能</span>
+            <kbd className="text-[10px] px-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono">Ctrl+K</kbd>
+          </button>
           {updateInfo?.has_update && (
             <button
               onClick={() => setShowUpdate(true)}
@@ -311,8 +341,8 @@ export default function App() {
               <button
                 key={item.id}
                 onClick={() => setActiveMod(item.id)}
-                title={item.label}
-                className={`w-13 px-1 py-2 rounded-xl flex flex-col items-center gap-1 transition-colors ${
+                title={item.tip}
+                className={`w-13 px-1 py-1.5 rounded-xl flex flex-col items-center gap-1 transition-colors ${
                   active
                     ? 'bg-ocean-50 dark:bg-ocean-600/20 text-ocean-600 dark:text-blue-400 font-semibold'
                     : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -329,7 +359,8 @@ export default function App() {
         <div className="flex-1 min-w-0 flex overflow-hidden">
           {activeMod === 'dashboard' && (
             <DashboardPage
-              onNavigate={setActiveMod}
+              onNavigate={handleJumpTo}
+              onOpenSearch={() => setShowSearch(true)}
               onSmartRouteFiles={(fs, t) => handleRelayFiles(t || 'seal', fs)}
             />
           )}
@@ -337,10 +368,10 @@ export default function App() {
             <SealPage incomingRelay={relay} onRelayFiles={handleRelayFiles} />
           </div>
           <div className={activeMod === 'whiteboard' ? 'flex-1 flex min-w-0' : 'hidden'}>
-            <WhiteboardPage incomingRelay={relay} onRelayFiles={handleRelayFiles} />
+            <ImageHubPage incomingRelay={relay} onRelayFiles={handleRelayFiles} subTabReq={subTabReqs.whiteboard} />
           </div>
           <div className={activeMod === 'metadata' ? 'flex-1 flex min-w-0' : 'hidden'}>
-            <MetadataPage incomingRelay={relay} onRelayFiles={handleRelayFiles} />
+            <FileHubPage incomingRelay={relay} onRelayFiles={handleRelayFiles} subTabReq={subTabReqs.metadata} />
           </div>
           <div className={activeMod === 'invoice' ? 'flex-1 flex min-w-0' : 'hidden'}>
             <InvoicePage incomingRelay={relay} onRelayFiles={handleRelayFiles} />
@@ -351,6 +382,12 @@ export default function App() {
           <div className={activeMod === 'watermark' ? 'flex-1 flex min-w-0' : 'hidden'}>
             <WatermarkPage incomingRelay={relay} onRelayFiles={handleRelayFiles} engineOnline={backendOk} />
           </div>
+          <div className={activeMod === 'doctools' ? 'flex-1 flex min-w-0' : 'hidden'}>
+            <DocToolsPage incomingRelay={relay} onRelayFiles={handleRelayFiles} subTabReq={subTabReqs.doctools} />
+          </div>
+          <div className={activeMod === 'finance' ? 'flex-1 flex min-w-0' : 'hidden'}>
+            <FinanceCalcPage subTabReq={subTabReqs.finance} />
+          </div>
         </div>
       </div>
 
@@ -359,6 +396,7 @@ export default function App() {
       {showSettings && <SystemSettingsModal onClose={() => setShowSettings(false)} onPrefsChanged={() => {}} />}
       {showLockCfg && <AppLockSettingsModal status={lockStatus} onClose={() => setShowLockCfg(false)} onUpdated={setLockStatus} />}
       {showUpdate && <UpdateModal info={updateInfo} onRefresh={checkUpdateNow} onClose={() => setShowUpdate(false)} />}
+      {showSearch && <QuickSearchModal onClose={() => setShowSearch(false)} onJump={handleJumpTo} />}
       <ModuleOnboarding moduleId={activeMod} forceOpenTick={guideTick} />
       {isLocked && <LockScreenOverlay onUnlocked={() => { lastActRef.current = Date.now(); setIsLocked(false); }} />}
 

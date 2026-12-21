@@ -112,6 +112,58 @@ class GlobalTaskCenter:
         self._tasks: dict[str, GlobalTaskRecord] = {}
         self._order: list[str] = []
         self._lock = threading.Lock()
+        self._load_persisted_history()
+
+    def _load_persisted_history(self) -> None:
+        """启动时恢复最近 50 条历史任务记录（若上次中断遗留 running/paused 自动归档为 cancelled）。"""
+        try:
+            saved = self.storage.load_task_history(limit=50)
+        except Exception:
+            saved = []
+        for raw in saved:
+            tid = str(raw.get("task_id") or "")
+            if not tid or tid in self._tasks:
+                continue
+            status = str(raw.get("status") or "completed")
+            if status in ("running", "paused"):
+                status = "cancelled"
+            items = [
+                GlobalTaskItem(
+                    source_path=str(it.get("source_path") or ""),
+                    output_path=str(it.get("output_path") or ""),
+                    status=str(it.get("status") or "success"),
+                    message=str(it.get("message") or ""),
+                    duration_ms=int(it.get("duration_ms") or 0),
+                    extra=it.get("extra") if isinstance(it.get("extra"), dict) else {},
+                )
+                for it in (raw.get("items") or [])[:200]
+                if isinstance(it, dict)
+            ]
+            rec = GlobalTaskRecord(
+                task_id=tid,
+                module=str(raw.get("module") or "unknown"),
+                title=str(raw.get("title") or "历史任务"),
+                total=int(raw.get("total") or len(items)),
+                status=status,
+                completed=int(raw.get("completed") or len(items)),
+                success_count=int(raw.get("success_count") or 0),
+                failed_count=int(raw.get("failed_count") or 0),
+                progress_percent=int(raw.get("progress_percent") or 100),
+                created_at=str(raw.get("created_at") or _now()),
+                finished_at=raw.get("finished_at"),
+                items=items,
+            )
+            self._tasks[tid] = rec
+            self._order.append(tid)
+
+    def _persist_history(self) -> None:
+        try:
+            with self._lock:
+                ids = list(self._order[:50])
+            snaps = [self._tasks[i].to_dict() for i in ids if i in self._tasks]
+            self.storage.save_task_history(snaps, limit=50)
+        except Exception:
+            pass
 
     def create_task(self, module: str, title: str, source_paths: list[str]) -> GlobalTaskRecord:
         tid = uuid.uuid4().hex[:12]
@@ -185,6 +237,7 @@ class GlobalTaskCenter:
                             "output_dir": str(sample_out),
                         }
                     )
+                self._persist_history()
 
         t = threading.Thread(target=_wrap, daemon=True)
         t.start()
@@ -194,10 +247,20 @@ class GlobalTaskCenter:
         rec = self._tasks.get(task_id)
         return rec.to_dict() if rec else None
 
-    def list_tasks(self, limit: int = 20) -> list[dict]:
+    def list_tasks(self, limit: int = 20, module: Optional[str] = None) -> list[dict]:
         with self._lock:
-            ids = self._order[:limit]
-        return [self._tasks[i].to_dict() for i in ids if i in self._tasks]
+            ids = list(self._order)
+        res = []
+        for i in ids:
+            rec = self._tasks.get(i)
+            if not rec:
+                continue
+            if module and rec.module != module:
+                continue
+            res.append(rec.to_dict())
+            if len(res) >= limit:
+                break
+        return res
 
     def active_count(self) -> int:
         with self._lock:

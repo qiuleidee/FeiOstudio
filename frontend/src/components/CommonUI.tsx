@@ -211,20 +211,35 @@ export const TaskCenterModal: React.FC<{
   onRelayFiles: (target: ModuleId, files: string[]) => void;
 }> = ({ onClose, onRelayFiles }) => {
   const [tasks, setTasks] = useState<GlobalTaskRecord[]>([]);
+  const [modFilter, setModFilter] = useState<string>('');
 
-  const load = () => coreApi.listTasks(25).then((r) => setTasks(r.tasks)).catch(() => {});
+  const load = () => coreApi.listTasks(50, modFilter || undefined).then((r) => setTasks(r.tasks)).catch(() => {});
 
   useEffect(() => {
     load();
     const t = window.setInterval(load, 1500);
     return () => window.clearInterval(t);
-  }, []);
+  }, [modFilter]);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-2xl overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <h3 className="font-semibold text-sm">全局任务中心</h3>
+        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h3 className="font-semibold text-sm">全局任务中心（历史持久化）</h3>
+            <select
+              value={modFilter}
+              onChange={(e) => setModFilter(e.target.value)}
+              className="text-[11px] px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+            >
+              <option value="">全部模块</option>
+              {WORK_MODULES.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.shortName}
+                </option>
+              ))}
+            </select>
+          </div>
           <button onClick={onClose} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800">
             <X className="w-4 h-4" />
           </button>

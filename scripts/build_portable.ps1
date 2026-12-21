@@ -1,4 +1,6 @@
 ﻿# FeiOStudio 一键构建脚本：同步产出绿色便携版 (--onedir 秒开) + 增量热更新包 + NSIS 全量安装包
+# 可选参数：-PortableOnly 仅编译绿色便携包（跳过 NSIS 压缩，适合本地快速验收）
+param([switch]$PortableOnly)
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $PkgJson = Get-Content "$Root\frontend\package.json" -Raw | ConvertFrom-Json
@@ -42,19 +44,20 @@ if (Test-Path $LocalBranding) {
   try { $LocalAuthor = ((Get-Content $LocalBranding -Raw -Encoding utf8 | ConvertFrom-Json).author + "").Trim() } catch {}
 }
 
-Write-Host "=== [2/4] 构建 Tauri Release 主程序与 NSIS 安装包 (v$Version) ===" -ForegroundColor Cyan
+Write-Host "=== [2/4] 构建 Tauri Release 主程序$(if(-not $PortableOnly){'与 NSIS 安装包'}) (v$Version) ===" -ForegroundColor Cyan
 Set-Location "$Root\frontend"
+$TauriArgs = if ($PortableOnly) { @("tauri", "build", "--no-bundle") } else { @("tauri", "build", "--bundles", "nsis") }
 if ($LocalAuthor) {
   $TmpTauriCfg = Join-Path $env:TEMP "feio_tauri_branding.json"
   @{ app = @{ windows = @(@{ title = "飞鸥办公助手 v$Version ($LocalAuthor)" }) } } | ConvertTo-Json -Depth 5 | Set-Content -Path $TmpTauriCfg -Encoding utf8
   try {
-    npx tauri build --bundles nsis --config $TmpTauriCfg
+    & npx @TauriArgs --config $TmpTauriCfg
     if ($LASTEXITCODE -ne 0) { throw "Tauri 构建失败，退出码：$LASTEXITCODE" }
   } finally {
     Remove-Item $TmpTauriCfg -Force -ErrorAction SilentlyContinue
   }
 } else {
-  npx tauri build --bundles nsis
+  & npx @TauriArgs
   if ($LASTEXITCODE -ne 0) { throw "Tauri 构建失败，退出码：$LASTEXITCODE" }
 }
 
@@ -67,16 +70,18 @@ Copy-Item "$Root\backend\dist\feio-engine\*" "$PortDir\engine\" -Recurse -Force
 if (Test-Path "$Root\bin\ffmpeg.exe") { Copy-Item "$Root\bin\ffmpeg.exe" "$PortDir\bin\" -Force }
 if (Test-Path "$Root\bin\ffprobe.exe") { Copy-Item "$Root\bin\ffprobe.exe" "$PortDir\bin\" -Force }
 
-$PatchZip = "$Root\release\patch_$Version.zip"
-if (Test-Path $PatchZip) { Remove-Item $PatchZip -Force }
-Compress-Archive -Path "$PortDir\FeiOStudio.exe","$PortDir\engine" -DestinationPath $PatchZip -CompressionLevel Optimal
+if (-not $PortableOnly) {
+  $PatchZip = "$Root\release\patch_$Version.zip"
+  if (Test-Path $PatchZip) { Remove-Item $PatchZip -Force }
+  Compress-Archive -Path "$PortDir\FeiOStudio.exe","$PortDir\engine" -DestinationPath $PatchZip -CompressionLevel Optimal
 
-Write-Host "=== [4/4] 归档 NSIS 安装包 ===" -ForegroundColor Cyan
-$NsisSrc = Get-ChildItem "$Root\frontend\src-tauri\target\release\bundle\nsis\*-setup.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if ($NsisSrc) {
-  $NsisDst = "$Root\release\FeiOStudio_Setup_$Version.exe"
-  Copy-Item $NsisSrc.FullName $NsisDst -Force
-  Write-Host "NSIS 安装包已生成：$NsisDst" -ForegroundColor Green
+  Write-Host "=== [4/4] 归档 NSIS 安装包 ===" -ForegroundColor Cyan
+  $NsisSrc = Get-ChildItem "$Root\frontend\src-tauri\target\release\bundle\nsis\*-setup.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if ($NsisSrc) {
+    $NsisDst = "$Root\release\FeiOStudio_Setup_$Version.exe"
+    Copy-Item $NsisSrc.FullName $NsisDst -Force
+    Write-Host "NSIS 安装包已生成：$NsisDst" -ForegroundColor Green
+  }
 }
 
-Write-Host "=== 构建全部完成：便携版($PortDir) + 补丁包($PatchZip) + NSIS 安装包 ===" -ForegroundColor Green
+Write-Host "=== 构建全部完成：便携版($PortDir) ===" -ForegroundColor Green

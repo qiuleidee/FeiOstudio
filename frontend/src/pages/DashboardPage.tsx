@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
+  Calculator,
   Droplets,
   FileArchive,
+  FileText,
+  FolderCog,
   Printer,
   ScanLine,
-  ShieldAlert,
+  Search,
   Stamp,
   UploadCloud,
 } from 'lucide-react';
@@ -15,10 +18,12 @@ import { WORK_MODULES, type ModuleId } from '../types/common';
 const ICON_MAP: Record<string, React.ReactNode> = {
   seal: <Stamp className="w-5 h-5 text-red-600" />,
   whiteboard: <ScanLine className="w-5 h-5 text-blue-600" />,
-  metadata: <ShieldAlert className="w-5 h-5 text-emerald-600" />,
+  metadata: <FolderCog className="w-5 h-5 text-emerald-600" />,
   invoice: <Printer className="w-5 h-5 text-violet-600" />,
   compressor: <FileArchive className="w-5 h-5 text-amber-600" />,
   watermark: <Droplets className="w-5 h-5 text-cyan-600" />,
+  doctools: <FileText className="w-5 h-5 text-indigo-600" />,
+  finance: <Calculator className="w-5 h-5 text-rose-600" />,
 };
 
 const BG_MAP: Record<string, string> = {
@@ -28,12 +33,15 @@ const BG_MAP: Record<string, string> = {
   invoice: 'bg-violet-50 dark:bg-violet-950/30',
   compressor: 'bg-amber-50 dark:bg-amber-950/30',
   watermark: 'bg-cyan-50 dark:bg-cyan-950/30',
+  doctools: 'bg-indigo-50 dark:bg-indigo-950/30',
+  finance: 'bg-rose-50 dark:bg-rose-950/30',
 };
 
 export const DashboardPage: React.FC<{
-  onNavigate: (mod: ModuleId) => void;
+  onNavigate: (mod: ModuleId, subTab?: string) => void;
+  onOpenSearch?: () => void;
   onSmartRouteFiles: (files: string[], target?: ModuleId) => void;
-}> = ({ onNavigate, onSmartRouteFiles }) => {
+}> = ({ onNavigate, onOpenSearch, onSmartRouteFiles }) => {
   const [pickedFiles, setPickedFiles] = useState<string[]>([]);
 
   const handlePick = async () => {
@@ -44,30 +52,44 @@ export const DashboardPage: React.FC<{
   return (
     <div className="flex-1 overflow-y-auto p-5 bg-slate-50 dark:bg-slate-950">
       <div className="max-w-5xl mx-auto space-y-5">
-        {/* 顶部全局智能拖放区 */}
-        <div
-          onClick={handlePick}
-          className="cursor-pointer rounded-2xl border-2 border-dashed border-ocean-500/40 bg-white dark:bg-slate-900 hover:border-ocean-600 hover:bg-ocean-50/30 dark:hover:bg-ocean-600/10 transition-all p-5 flex items-center justify-between gap-4 shadow-xs"
-        >
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-ocean-50 dark:bg-ocean-600/20 text-ocean-600 flex items-center justify-center shrink-0">
-              <UploadCloud className="w-6 h-6" />
+        {/* 顶部功能速搜 + 智能拖放区 */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div
+            onClick={onOpenSearch}
+            className="cursor-pointer rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-ocean-500 transition-all p-4 flex items-center gap-3 shadow-xs"
+          >
+            <div className="w-10 h-10 rounded-xl bg-ocean-50 dark:bg-ocean-600/20 text-ocean-600 flex items-center justify-center shrink-0">
+              <Search className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                全局智能拖放区 — 拖入任意 PDF / Word / 图片 / 视频 / 发票 / ZIP
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                支持直接拖入窗口或点击选择文件，100% 本地离线处理，数据绝不出本机
-              </p>
+            <div className="min-w-0">
+              <div className="text-xs font-bold">找不到功能？一键速搜 (Ctrl+K)</div>
+              <div className="text-[11px] text-slate-400 truncate mt-0.5">搜：税点、PDF合并、比对、身份证、改名...</div>
             </div>
           </div>
-          <button
-            type="button"
-            className="px-4 py-2 rounded-lg bg-ocean-600 hover:bg-ocean-700 text-white text-xs font-medium shrink-0"
+          <div
+            onClick={handlePick}
+            className="md:col-span-2 cursor-pointer rounded-2xl border-2 border-dashed border-ocean-500/40 bg-white dark:bg-slate-900 hover:border-ocean-600 hover:bg-ocean-50/30 dark:hover:bg-ocean-600/10 transition-all p-4 flex items-center justify-between gap-4 shadow-xs"
           >
-            选择文件分发
-          </button>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-ocean-50 dark:bg-ocean-600/20 text-ocean-600 flex items-center justify-center shrink-0">
+                <UploadCloud className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  全局智能拖放区 — 拖入任意 PDF / Word / 图片 / 视频 / 发票 / ZIP
+                </h2>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  100% 本地离线处理，数据绝不出本机
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="px-3.5 py-1.5 rounded-lg bg-ocean-600 hover:bg-ocean-700 text-white text-xs font-medium shrink-0"
+            >
+              选择文件分发
+            </button>
+          </div>
         </div>
 
         {/* 选中文件后的智能分发条 */}
@@ -93,30 +115,47 @@ export const DashboardPage: React.FC<{
           </div>
         )}
 
-        {/* 3x2 六大功能模块卡片 */}
+        {/* 八大核心功能模块卡片（带子功能直达小标签） */}
         <div>
           <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2.5">
-            六大核心功能工作台
+            八大核心功能工作台（点击下方小标签可直达具体子功能）
           </h3>
-          <div className="grid grid-cols-3 gap-3.5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {WORK_MODULES.map((m, idx) => (
               <div
                 key={m.id}
                 onClick={() => onNavigate(m.id)}
-                className="group cursor-pointer rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-ocean-500 hover:shadow-md transition-all p-4 flex flex-col justify-between gap-3"
+                className="group cursor-pointer rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-ocean-500 hover:shadow-md transition-all p-3.5 flex flex-col justify-between gap-2.5"
               >
                 <div className="flex items-start justify-between">
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${BG_MAP[m.id]}`}>
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${BG_MAP[m.id]}`}>
                     {ICON_MAP[m.id]}
                   </div>
                   <span className="text-[10px] font-mono text-slate-400">Ctrl+{idx + 1}</span>
                 </div>
                 <div>
-                  <div className="font-bold text-sm group-hover:text-ocean-600 transition-colors">
-                    {idx + 1}. {m.name}
+                  <div className="font-bold text-xs group-hover:text-ocean-600 transition-colors">
+                    {idx + 1}. {m.shortName}
                   </div>
-                  <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">{m.desc}</p>
+                  <p className="text-[11px] text-slate-500 mt-1 leading-relaxed line-clamp-2">{m.desc}</p>
                 </div>
+                {m.subTools && m.subTools.length > 1 && (
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {m.subTools.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onNavigate(m.id, s.id);
+                        }}
+                        className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-ocean-600 hover:text-white text-slate-600 dark:text-slate-300 transition-colors"
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>

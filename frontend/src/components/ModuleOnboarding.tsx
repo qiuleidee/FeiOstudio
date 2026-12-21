@@ -58,6 +58,22 @@ export const MODULE_GUIDES: Partial<Record<ModuleId, { name: string; steps: Guid
       { title: '3. 保存方案并批量导出', desc: '常用样式可保存为自定义预设，点击底部开始批量加水印，绝不覆盖原图。' },
     ],
   },
+  doctools: {
+    name: '文档万能工具',
+    steps: [
+      { title: '1. 顶部选择子功能', desc: '按需切换 PDF 整理、格式互转、提取表格、文档比对、信息提取或文本清洗。' },
+      { title: '2. 选择文件或粘贴内容', desc: '全部纯本地离线运行，合同、报价单、标书数据绝不出本机。' },
+      { title: '3. 一键导出并打开目录', desc: '处理完成后自动保存新副本（绝不覆盖源文件），点右上角即可直达输出目录。' },
+    ],
+  },
+  finance: {
+    name: '财税与办公速算',
+    steps: [
+      { title: '1. 切换速算分类', desc: '默认打开高频「发票与税点」实战卡片，也可切换金额大写、报价毛利、违约分期、个税与工期换算。' },
+      { title: '2. 输入即刻出结果', desc: '所有公式实时联动计算，专票/普票比价与加税点对比直接给出省钱结论。' },
+      { title: '3. 一键复制或批量处理', desc: '结果支持一键复制进合同/公文，金额大写还支持上传 Excel 整列批量转换。' },
+    ],
+  },
 };
 
 function loadDoneMap(): Record<string, boolean> {

@@ -118,8 +118,8 @@ def create_app(data_dir: Optional[str | Path] = None) -> FastAPI:
 
     # ---------- 全局任务中心 (S02) ----------
     @app.get("/api/tasks")
-    def list_tasks(limit: int = Query(20, ge=1, le=50)):
-        return {"active_count": task_center.active_count(), "tasks": task_center.list_tasks(limit=limit)}
+    def list_tasks(limit: int = Query(30, ge=1, le=50), module: Optional[str] = Query(None)):
+        return {"active_count": task_center.active_count(), "tasks": task_center.list_tasks(limit=limit, module=module)}
 
     @app.get("/api/tasks/{task_id}")
     def get_task(task_id: str):
@@ -329,6 +329,31 @@ def create_app(data_dir: Optional[str | Path] = None) -> FastAPI:
     try:
         from app.modules.watermark.router import register_watermark_routes
         app.include_router(register_watermark_routes(storage, task_center))
+    except ImportError:
+        pass
+
+    # v1.1.0 新增业务路由：文档工具 / 财税速算 / 图像工具 / 文件工具
+    try:
+        from app.modules.doctools.router import register_doctools_routes
+        app.include_router(register_doctools_routes(task_center))
+    except ImportError:
+        pass
+
+    try:
+        from app.modules.finance.router import register_finance_routes
+        app.include_router(register_finance_routes())
+    except ImportError:
+        pass
+
+    try:
+        from app.modules.imagetools.router import register_imagetools_routes
+        app.include_router(register_imagetools_routes())
+    except ImportError:
+        pass
+
+    try:
+        from app.modules.filetools.router import register_filetools_routes
+        app.include_router(register_filetools_routes())
     except ImportError:
         pass
 
