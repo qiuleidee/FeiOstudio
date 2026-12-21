@@ -956,7 +956,7 @@ def register_compressor_routes(storage: AppStorage, task_center: GlobalTaskCente
 
             def _run_one(idx: int) -> None:
                 src = req.files[idx]
-                if task.cancel_event.is_set():
+                if not task.wait_if_paused():
                     with task.lock:
                         task.items[idx].status = "cancelled"
                         task.completed += 1
@@ -1103,7 +1103,11 @@ def register_compressor_routes(storage: AppStorage, task_center: GlobalTaskCente
             with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
                 list(pool.map(_run_one, range(len(req.files))))
 
-        return task_center.run_in_background(rec, _worker)
+        return task_center.run_in_background(
+            rec,
+            _worker,
+            retry_factory=lambda failed: video_start(req.model_copy(update={"files": failed})),
+        )
 
     @router.post("/image/start")
     def image_start(req: ImageCompressReq):
@@ -1113,11 +1117,12 @@ def register_compressor_routes(storage: AppStorage, task_center: GlobalTaskCente
 
         def _worker(task: GlobalTaskRecord) -> None:
             for idx, src in enumerate(req.files):
-                if task.cancel_event.is_set():
+                if not task.wait_if_paused():
                     with task.lock:
                         task.items[idx].status = "cancelled"
                         task.completed += 1
                     continue
+                task.maybe_gc(idx)
                 with task.lock:
                     task.items[idx].status = "running"
                 t0 = time.perf_counter()
@@ -1150,7 +1155,11 @@ def register_compressor_routes(storage: AppStorage, task_center: GlobalTaskCente
                         task.failed_count += 1
                         task.progress_percent = int(task.completed * 100 / max(1, task.total))
 
-        return task_center.run_in_background(rec, _worker)
+        return task_center.run_in_background(
+            rec,
+            _worker,
+            retry_factory=lambda failed: image_start(req.model_copy(update={"files": failed})),
+        )
 
     @router.post("/office/start")
     def office_start(req: OfficeCompressReq):
@@ -1160,11 +1169,12 @@ def register_compressor_routes(storage: AppStorage, task_center: GlobalTaskCente
 
         def _worker(task: GlobalTaskRecord) -> None:
             for idx, src in enumerate(req.files):
-                if task.cancel_event.is_set():
+                if not task.wait_if_paused():
                     with task.lock:
                         task.items[idx].status = "cancelled"
                         task.completed += 1
                     continue
+                task.maybe_gc(idx)
                 with task.lock:
                     task.items[idx].status = "running"
                 t0 = time.perf_counter()
@@ -1192,6 +1202,10 @@ def register_compressor_routes(storage: AppStorage, task_center: GlobalTaskCente
                         task.failed_count += 1
                         task.progress_percent = int(task.completed * 100 / max(1, task.total))
 
-        return task_center.run_in_background(rec, _worker)
+        return task_center.run_in_background(
+            rec,
+            _worker,
+            retry_factory=lambda failed: office_start(req.model_copy(update={"files": failed})),
+        )
 
     return router

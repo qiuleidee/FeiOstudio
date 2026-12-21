@@ -250,12 +250,13 @@ def register_seal_routes(storage: AppStorage, task_center: GlobalTaskCenter) -> 
         rec = task_center.create_task("seal", f"骑缝与电子签章 ({len(req.files)} 个文件)", [f.path for f in req.files])
 
         def _process_one(task: GlobalTaskRecord, idx: int, item: BatchFileItem) -> None:
-            if task.cancel_event.is_set():
+            if not task.wait_if_paused():
                 with task.lock:
                     task.items[idx].status = "cancelled"
                     task.items[idx].message = "用户取消"
                     task.completed += 1
                 return
+            task.maybe_gc(idx)
             with task.lock:
                 task.items[idx].status = "running"
             t0 = time.perf_counter()
@@ -314,6 +315,11 @@ def register_seal_routes(storage: AppStorage, task_center: GlobalTaskCenter) -> 
                 for fu in futs:
                     fu.result()
 
-        return task_center.run_in_background(rec, _worker)
+        def _retry(failed: list[str]) -> dict:
+            fset = set(failed)
+            sub_items = [f for f in req.files if f.path in fset]
+            return batch_start(req.model_copy(update={"files": sub_items}))
+
+        return task_center.run_in_background(rec, _worker, retry_factory=_retry)
 
     return router

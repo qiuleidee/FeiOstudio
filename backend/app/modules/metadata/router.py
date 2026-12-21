@@ -456,11 +456,12 @@ def register_metadata_routes(task_center: GlobalTaskCenter) -> APIRouter:
         def _worker(task: GlobalTaskRecord) -> None:
             ts_tag = datetime.now().strftime("%Y%m%d_%H%M%S")
             for idx, src in enumerate(req.files):
-                if task.cancel_event.is_set():
+                if not task.wait_if_paused():
                     with task.lock:
                         task.items[idx].status = "cancelled"
                         task.completed += 1
                     continue
+                task.maybe_gc(idx)
                 with task.lock:
                     task.items[idx].status = "running"
                 t0 = time.perf_counter()
@@ -490,7 +491,11 @@ def register_metadata_routes(task_center: GlobalTaskCenter) -> APIRouter:
                         task.failed_count += 1
                         task.progress_percent = int(task.completed * 100 / max(1, task.total))
 
-        return task_center.run_in_background(rec, _worker)
+        return task_center.run_in_background(
+            rec,
+            _worker,
+            retry_factory=lambda failed: clean_start(req.model_copy(update={"files": failed})),
+        )
 
     @router.post("/export-report")
     def export_report(req: ExportReportReq):

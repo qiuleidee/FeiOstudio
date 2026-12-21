@@ -52,6 +52,15 @@ export const coreApi = {
   cancelTask: (taskId: string) =>
     apiFetch<GlobalTaskRecord>(`/api/tasks/${taskId}/cancel`, { method: 'POST' }),
 
+  pauseTask: (taskId: string) =>
+    apiFetch<GlobalTaskRecord>(`/api/tasks/${taskId}/pause`, { method: 'POST' }),
+
+  resumeTask: (taskId: string) =>
+    apiFetch<GlobalTaskRecord>(`/api/tasks/${taskId}/resume`, { method: 'POST' }),
+
+  retryFailedTask: (taskId: string) =>
+    apiFetch<GlobalTaskRecord>(`/api/tasks/${taskId}/retry-failed`, { method: 'POST' }),
+
   getLockStatus: () => apiFetch<AppLockStatus>('/api/security/lock-status'),
 
   verifyLock: (password: string) =>

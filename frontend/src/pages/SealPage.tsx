@@ -147,7 +147,7 @@ export const SealPage: React.FC<{
             return r ? { ...f, status: r.status, message: r.message, output_path: r.output_path } : f;
           }),
         );
-        if (st.status !== 'running') {
+        if (st.status !== 'running' && st.status !== 'paused') {
           if (pollRef.current) window.clearInterval(pollRef.current);
           if (autoRelay && st.output_files.length > 0) {
             onRelayFiles(autoRelay, st.output_files);
@@ -298,7 +298,7 @@ export const SealPage: React.FC<{
           onSelectLayer={setSelectedLayerId}
           fileCount={files.length}
           batchStatus={batchStatus}
-          isRunning={batchStatus?.status === 'running'}
+          isRunning={batchStatus?.status === 'running' || batchStatus?.status === 'paused'}
           autoRelayTarget={autoRelay}
           onChangeAutoRelay={setAutoRelay}
           onRelayFiles={onRelayFiles}

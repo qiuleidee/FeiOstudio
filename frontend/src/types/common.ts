@@ -78,7 +78,7 @@ export interface GlobalTaskRecord {
   task_id: string;
   module: string;
   title: string;
-  status: 'running' | 'completed' | 'cancelled' | 'failed';
+  status: 'running' | 'paused' | 'completed' | 'cancelled' | 'failed';
   total: number;
   completed: number;
   success_count: number;
@@ -86,6 +86,7 @@ export interface GlobalTaskRecord {
   progress_percent: number;
   created_at: string;
   finished_at?: string | null;
+  can_retry?: boolean;
   output_files: string[];
   items: GlobalTaskItem[];
 }

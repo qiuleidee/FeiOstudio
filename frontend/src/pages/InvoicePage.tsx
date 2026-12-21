@@ -147,7 +147,7 @@ export const InvoicePage: React.FC<{
     pollRef.current = window.setInterval(async () => {
       const cur = await coreApi.getTask(st.task_id);
       setTask(cur);
-      if (cur.status !== 'running') {
+      if (cur.status !== 'running' && cur.status !== 'paused') {
         if (pollRef.current) window.clearInterval(pollRef.current);
         if (openAfterPrint && cur.output_files[0]) {
           await apiFetch('/api/invoice/open-print', {

@@ -20,6 +20,21 @@ Set-Location "$Root\backend"
   --collect-data tzdata `
   run_engine.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller 打包失败，退出码：$LASTEXITCODE" }
+
+Write-Host "=== [1.5/4] 引擎产物无损瘦身（移除未用的 ONNX 模型、静态库与重复视频 DLL） ===" -ForegroundColor Cyan
+$EngineInternal = "$Root\backend\dist\feio-engine\_internal"
+$BeforeMB = [math]::Round(((Get-ChildItem "$Root\backend\dist\feio-engine" -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 2)
+$PrunePatterns = @(
+  "$EngineInternal\cv2\opencv_videoio_ffmpeg*.dll"
+)
+foreach ($pat in $PrunePatterns) {
+  Get-Item $pat -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+}
+Get-ChildItem "$EngineInternal\pymupdf" -Recurse -File -Include *.onnx,*.lib -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+Get-ChildItem $EngineInternal -Recurse -File -Include *.pdb -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+$AfterMB = [math]::Round(((Get-ChildItem "$Root\backend\dist\feio-engine" -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 2)
+Write-Host "引擎瘦身完成：$BeforeMB MB -> $AfterMB MB（节省 $([math]::Round($BeforeMB - $AfterMB, 2)) MB）" -ForegroundColor Green
+
 $LocalBranding = "$Root\branding.local.json"
 $LocalAuthor = ""
 if (Test-Path $LocalBranding) {

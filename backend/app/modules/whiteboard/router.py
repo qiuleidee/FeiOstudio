@@ -352,11 +352,12 @@ def register_whiteboard_routes(task_center: GlobalTaskCenter) -> APIRouter:
             ext = ".jpg" if req.output_format == "jpg" else ".png"
 
             for idx, src in enumerate(req.files):
-                if task.cancel_event.is_set():
+                if not task.wait_if_paused():
                     with task.lock:
                         task.items[idx].status = "cancelled"
                         task.completed += 1
                     continue
+                task.maybe_gc(idx)
                 with task.lock:
                     task.items[idx].status = "running"
                 t0 = time.perf_counter()
@@ -439,6 +440,10 @@ def register_whiteboard_routes(task_center: GlobalTaskCenter) -> APIRouter:
                     else:
                         task.items[0].extra["merged_pdf"] = str(pdf_path)
 
-        return task_center.run_in_background(rec, _worker)
+        return task_center.run_in_background(
+            rec,
+            _worker,
+            retry_factory=lambda failed: batch_start(req.model_copy(update={"files": failed})),
+        )
 
     return router

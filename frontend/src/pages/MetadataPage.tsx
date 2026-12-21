@@ -116,7 +116,7 @@ export const MetadataPage: React.FC<{
     pollRef.current = window.setInterval(async () => {
       const curT = await coreApi.getTask(st.task_id);
       setTask(curT);
-      if (curT.status !== 'running') {
+      if (curT.status !== 'running' && curT.status !== 'paused') {
         if (pollRef.current) window.clearInterval(pollRef.current);
         if (autoRelay && curT.output_files.length > 0) onRelayFiles(autoRelay, curT.output_files);
       }

@@ -401,7 +401,7 @@ export const WatermarkPage: React.FC<{
     pollRef.current = window.setInterval(async () => {
       const cur = await coreApi.getTask(st.task_id);
       setTask(cur);
-      if (cur.status !== 'running') {
+      if (cur.status !== 'running' && cur.status !== 'paused') {
         if (pollRef.current) window.clearInterval(pollRef.current);
         if (autoRelay && cur.output_files.length > 0) onRelayFiles(autoRelay, cur.output_files);
       }

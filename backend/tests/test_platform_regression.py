@@ -161,3 +161,44 @@ def test_video_probe_and_compress(client: TestClient, tmp_path: Path):
     assert done["status"] == "completed" and done["success_count"] == 1, done
     out = Path(done["output_files"][0])
     assert out.exists() and out.stat().st_size > 0
+
+
+def test_batch_pause_resume_and_retry_failed(client: TestClient, tmp_path: Path):
+    """验证 B5：批量任务支持暂停/继续，且部分失败后可单独重试失败项。"""
+    good_img = tmp_path / "good.png"
+    bad_img = tmp_path / "missing_will_create_later.png"
+    Image.new("RGB", (400, 300), (230, 235, 240)).save(good_img)
+
+    # 1. 故意包含 1 个正常文件 + 1 个不存在的坏文件，验证部分失败与 can_retry
+    task = client.post(
+        "/api/compress/image/start",
+        json={"files": [str(good_img), str(bad_img)], "format": "jpg", "quality": 80, "output_dir": str(tmp_path / "out1")},
+    ).json()
+    done = _wait_task(client, task["task_id"])
+    assert done["status"] == "completed"
+    assert done["success_count"] == 1 and done["failed_count"] == 1
+    assert done["can_retry"] is True
+
+    # 2. 补齐原缺失文件后，调用 retry-failed 应仅重跑 1 个失败项并成功
+    Image.new("RGB", (400, 300), (200, 210, 220)).save(bad_img)
+    retried = client.post(f"/api/tasks/{task['task_id']}/retry-failed").json()
+    assert retried["total"] == 1
+    done2 = _wait_task(client, retried["task_id"])
+    assert done2["status"] == "completed" and done2["success_count"] == 1 and done2["failed_count"] == 0
+
+    # 3. 批量暂停/继续接口健壮性验证
+    imgs = []
+    for i in range(6):
+        p = tmp_path / f"batch_{i}.png"
+        Image.new("RGB", (800, 600), (180 + i * 5, 200, 220)).save(p)
+        imgs.append(str(p))
+    bt = client.post(
+        "/api/compress/image/start",
+        json={"files": imgs, "format": "webp", "quality": 80, "output_dir": str(tmp_path / "out2")},
+    ).json()
+    p_res = client.post(f"/api/tasks/{bt['task_id']}/pause")
+    assert p_res.status_code == 200
+    r_res = client.post(f"/api/tasks/{bt['task_id']}/resume")
+    assert r_res.status_code == 200
+    done3 = _wait_task(client, bt["task_id"])
+    assert done3["status"] == "completed" and done3["success_count"] == 6

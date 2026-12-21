@@ -527,11 +527,12 @@ def register_watermark_routes(storage: AppStorage, task_center: GlobalTaskCenter
 
         def _process_one(idx: int, task: GlobalTaskRecord) -> None:
             src = req.files[idx]
-            if task.cancel_event.is_set():
+            if not task.wait_if_paused():
                 with task.lock:
                     task.items[idx].status = "cancelled"
                     task.completed += 1
                 return
+            task.maybe_gc(idx)
             with task.lock:
                 task.items[idx].status = "running"
             t0 = time.perf_counter()
@@ -672,6 +673,10 @@ def register_watermark_routes(storage: AppStorage, task_center: GlobalTaskCenter
                 with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
                     list(pool.map(lambda i: _process_one(i, task), range(len(req.files))))
 
-        return task_center.run_in_background(rec, _worker)
+        return task_center.run_in_background(
+            rec,
+            _worker,
+            retry_factory=lambda failed: batch_start(req.model_copy(update={"files": failed})),
+        )
 
     return router

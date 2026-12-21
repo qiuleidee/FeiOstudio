@@ -5,7 +5,9 @@ import {
   FolderOpen,
   KeyRound,
   Lock,
+  Pause,
   Play,
+  RotateCcw,
   ShieldCheck,
   Square,
   Trash2,
@@ -18,6 +20,7 @@ import {
 } from 'lucide-react';
 import { APP_LOGO_DATA_URI } from '../assets/appLogo';
 import { coreApi } from '../api/client';
+import { resetAllOnboarding } from './ModuleOnboarding';
 import {
   APP_AUTHOR,
   APP_NAME,
@@ -55,7 +58,11 @@ export const RelayActionBar: React.FC<{
   onRelayFiles,
 }) => {
   const [manualRelay, setManualRelay] = useState<ModuleId | ''>('');
+  const [retrying, setRetrying] = useState(false);
+  const [retryTip, setRetryTip] = useState('');
   const isRunning = task?.status === 'running';
+  const isPaused = task?.status === 'paused';
+  const isActive = isRunning || isPaused;
   const otherModules = WORK_MODULES.filter((m) => m.id !== currentModule);
   const outFiles = task?.output_files || [];
 
@@ -82,9 +89,11 @@ export const RelayActionBar: React.FC<{
       {/* 进度与结果栏 */}
       {task && (() => {
         const activeItem = task.items?.find((it) => it.status === 'running') || task.items?.[task.items.length - 1];
-        const statusHint = isRunning
-          ? activeItem?.message || `处理中 ${task.completed}/${task.total}`
-          : `完成：成功 ${task.success_count} / 失败 ${task.failed_count}`;
+        const statusHint = isPaused
+          ? `任务已暂停（${task.completed}/${task.total}），点击继续即可恢复`
+          : isRunning
+            ? activeItem?.message || `处理中 ${task.completed}/${task.total}`
+            : `完成：成功 ${task.success_count} / 失败 ${task.failed_count}`;
         return (
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px] gap-1">
@@ -94,13 +103,37 @@ export const RelayActionBar: React.FC<{
             <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
               <div
                 className={`h-full transition-all duration-300 ${
-                  task.failed_count > 0 ? 'bg-amber-500' : 'bg-ocean-600'
+                  isPaused ? 'bg-amber-500' : task.failed_count > 0 ? 'bg-amber-500' : 'bg-ocean-600'
                 }`}
-                style={{ width: `${Math.max(isRunning ? 4 : 0, task.progress_percent)}%` }}
+                style={{ width: `${Math.max(isActive ? 4 : 0, task.progress_percent)}%` }}
               />
             </div>
 
-          {!isRunning && outFiles.length > 0 && (
+          {!isActive && task.can_retry && task.failed_count > 0 && (
+            <div className="flex items-center justify-between gap-1 pt-0.5">
+              <button
+                disabled={retrying}
+                onClick={async () => {
+                  setRetrying(true);
+                  setRetryTip('');
+                  try {
+                    const nt = await coreApi.retryFailedTask(task.task_id);
+                    setRetryTip(`已发起重试（${nt.total} 个失败项），可在右上角「任务」中查看进度`);
+                  } catch (err) {
+                    setRetryTip(`重试失败：${(err as Error).message}`);
+                  } finally {
+                    setRetrying(false);
+                  }
+                }}
+                className="text-[11px] text-amber-600 hover:underline flex items-center gap-1 font-medium"
+              >
+                <RotateCcw className="w-3 h-3" /> 仅重试失败项 ({task.failed_count})
+              </button>
+            </div>
+          )}
+          {retryTip && <div className="text-[10px] text-ocean-600">{retryTip}</div>}
+
+          {!isActive && outFiles.length > 0 && (
             <div className="flex items-center justify-between gap-1 pt-0.5">
               <button
                 onClick={() => coreApi.openFolder(outFiles[0])}
@@ -133,13 +166,30 @@ export const RelayActionBar: React.FC<{
       })()}
 
       {/* 主操作按钮 */}
-      {isRunning ? (
-        <button
-          onClick={onCancel}
-          className="w-full py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white font-medium text-xs flex items-center justify-center gap-1.5"
-        >
-          <Square className="w-3.5 h-3.5 fill-current" /> 停止任务
-        </button>
+      {isActive && task ? (
+        <div className="grid grid-cols-2 gap-1.5">
+          {isPaused ? (
+            <button
+              onClick={() => coreApi.resumeTask(task.task_id).catch(() => {})}
+              className="py-2 rounded-lg bg-ocean-600 hover:bg-ocean-700 text-white font-medium text-xs flex items-center justify-center gap-1"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" /> 继续任务
+            </button>
+          ) : (
+            <button
+              onClick={() => coreApi.pauseTask(task.task_id).catch(() => {})}
+              className="py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-medium text-xs flex items-center justify-center gap-1"
+            >
+              <Pause className="w-3.5 h-3.5" /> 暂停
+            </button>
+          )}
+          <button
+            onClick={onCancel}
+            className="py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white font-medium text-xs flex items-center justify-center gap-1"
+          >
+            <Square className="w-3.5 h-3.5 fill-current" /> 停止
+          </button>
+        </div>
       ) : (
         <button
           disabled={disabled}
@@ -189,10 +239,17 @@ export const TaskCenterModal: React.FC<{
                   <div className="font-medium flex items-center gap-1.5 min-w-0">
                     {t.status === 'running' ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin text-ocean-600 shrink-0" />
+                    ) : t.status === 'paused' ? (
+                      <Pause className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                     ) : (
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                     )}
                     <span className="truncate">{t.title}</span>
+                    {t.status === 'paused' && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 shrink-0">
+                        已暂停
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="text-[11px] text-slate-400">{t.created_at}</span>
@@ -216,11 +273,43 @@ export const TaskCenterModal: React.FC<{
                   </span>
                   <div className="flex items-center gap-2">
                     {t.status === 'running' && (
+                      <>
+                        <button
+                          onClick={() => coreApi.pauseTask(t.task_id).then(load)}
+                          className="text-amber-600 hover:underline"
+                        >
+                          暂停
+                        </button>
+                        <button
+                          onClick={() => coreApi.cancelTask(t.task_id).then(load)}
+                          className="text-red-500 hover:underline"
+                        >
+                          取消
+                        </button>
+                      </>
+                    )}
+                    {t.status === 'paused' && (
+                      <>
+                        <button
+                          onClick={() => coreApi.resumeTask(t.task_id).then(load)}
+                          className="text-ocean-600 hover:underline font-medium"
+                        >
+                          继续
+                        </button>
+                        <button
+                          onClick={() => coreApi.cancelTask(t.task_id).then(load)}
+                          className="text-red-500 hover:underline"
+                        >
+                          取消
+                        </button>
+                      </>
+                    )}
+                    {t.can_retry && t.failed_count > 0 && (
                       <button
-                        onClick={() => coreApi.cancelTask(t.task_id).then(load)}
-                        className="text-red-500 hover:underline"
+                        onClick={() => coreApi.retryFailedTask(t.task_id).then(load)}
+                        className="text-amber-600 hover:underline font-medium"
                       >
-                        取消
+                        重试失败项 ({t.failed_count})
                       </button>
                     )}
                     {t.output_files.length > 0 && (
@@ -408,6 +497,24 @@ export const SystemSettingsModal: React.FC<{
                   className="px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1"
                 >
                   <LifeBuoy className="w-3.5 h-3.5" /> 导出
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                <div>
+                  <div className="font-medium">重置各模块首次使用引导</div>
+                  <div className="text-[11px] text-slate-400">
+                    重置后，再次进入各模块时会重新弹出 3 步快速上手提示
+                  </div>
+                </div>
+                <button
+                  onClick={() => {
+                    resetAllOnboarding();
+                    setMsg('已重置新手引导，切换任意模块即可重新查看');
+                  }}
+                  className="px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> 重置
                 </button>
               </div>
             </>

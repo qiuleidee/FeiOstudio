@@ -26,6 +26,7 @@ import {
   TaskCenterModal,
   UpdateModal,
 } from './components/CommonUI';
+import { GuideHelpButton, ModuleOnboarding } from './components/ModuleOnboarding';
 import { CompressorPage } from './pages/CompressorPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { InvoicePage } from './pages/InvoicePage';
@@ -72,6 +73,7 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showLockCfg, setShowLockCfg] = useState(false);
   const [showUpdate, setShowUpdate] = useState(false);
+  const [guideTick, setGuideTick] = useState(0);
 
   // 跨模块一键流转总线 + 温和提示条
   const [relay, setRelay] = useState<RelayPayload | null>(null);
@@ -279,6 +281,7 @@ export default function App() {
           <button onClick={() => setShowUpdate(true)} className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800" title="检查在线更新">
             <CloudDownload className="w-3.5 h-3.5" />
           </button>
+          <GuideHelpButton visible={activeMod !== 'dashboard'} onClick={() => setGuideTick((t) => t + 1)} />
           <button onClick={() => setShowSettings(true)} className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800" title="系统设置与备份">
             <Settings className="w-3.5 h-3.5" />
           </button>
@@ -356,6 +359,7 @@ export default function App() {
       {showSettings && <SystemSettingsModal onClose={() => setShowSettings(false)} onPrefsChanged={() => {}} />}
       {showLockCfg && <AppLockSettingsModal status={lockStatus} onClose={() => setShowLockCfg(false)} onUpdated={setLockStatus} />}
       {showUpdate && <UpdateModal info={updateInfo} onRefresh={checkUpdateNow} onClose={() => setShowUpdate(false)} />}
+      <ModuleOnboarding moduleId={activeMod} forceOpenTick={guideTick} />
       {isLocked && <LockScreenOverlay onUnlocked={() => { lastActRef.current = Date.now(); setIsLocked(false); }} />}
 
       {/* 退出软件二次确认弹窗 */}

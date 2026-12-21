@@ -5,6 +5,7 @@ FeiOStudio 全局异步任务中心 (S02)
 """
 from __future__ import annotations
 
+import gc
 import threading
 import uuid
 from dataclasses import dataclass, field
@@ -17,6 +18,12 @@ from app.core.storage import AppStorage
 
 def _now() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _make_running_event() -> threading.Event:
+    ev = threading.Event()
+    ev.set()
+    return ev
 
 
 @dataclass
@@ -45,7 +52,7 @@ class GlobalTaskRecord:
     module: str
     title: str
     total: int
-    status: str = "running"  # running | completed | cancelled | failed
+    status: str = "running"  # running | paused | completed | cancelled | failed
     completed: int = 0
     success_count: int = 0
     failed_count: int = 0
@@ -54,11 +61,31 @@ class GlobalTaskRecord:
     finished_at: Optional[str] = None
     items: list[GlobalTaskItem] = field(default_factory=list)
     cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
+    pause_event: threading.Event = field(default_factory=_make_running_event, repr=False)
+    retry_factory: Optional[Callable[[list[str]], dict]] = field(default=None, repr=False)
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def wait_if_paused(self) -> bool:
+        """若任务处于暂停状态则原地等待；返回 True 表示继续，False 表示已取消。"""
+        while not self.pause_event.is_set():
+            if self.cancel_event.is_set():
+                return False
+            self.pause_event.wait(timeout=0.25)
+        return not self.cancel_event.is_set()
+
+    def maybe_gc(self, index: int, every: int = 10) -> None:
+        """大批量处理时定期触发轻量内存回收，避免高分辨率图像/PDF 滞留。"""
+        if index > 0 and index % every == 0:
+            gc.collect()
 
     def to_dict(self) -> dict:
         with self.lock:
             out_files = [it.output_path for it in self.items if it.status == "success" and it.output_path]
+            can_retry = bool(
+                self.retry_factory is not None
+                and self.failed_count > 0
+                and self.status not in ("running", "paused")
+            )
             return {
                 "task_id": self.task_id,
                 "module": self.module,
@@ -71,6 +98,7 @@ class GlobalTaskRecord:
                 "progress_percent": self.progress_percent,
                 "created_at": self.created_at,
                 "finished_at": self.finished_at,
+                "can_retry": can_retry,
                 "output_files": out_files,
                 "items": [it.to_dict() for it in self.items],
             }
@@ -103,7 +131,14 @@ class GlobalTaskCenter:
                 self._tasks.pop(old_id, None)
         return rec
 
-    def run_in_background(self, rec: GlobalTaskRecord, runner: Callable[[GlobalTaskRecord], None]) -> dict:
+    def run_in_background(
+        self,
+        rec: GlobalTaskRecord,
+        runner: Callable[[GlobalTaskRecord], None],
+        retry_factory: Optional[Callable[[list[str]], dict]] = None,
+    ) -> dict:
+        rec.retry_factory = retry_factory
+
         def _wrap() -> None:
             try:
                 runner(rec)
@@ -121,8 +156,9 @@ class GlobalTaskCenter:
                             it.message = str(exc)
             finally:
                 with rec.lock:
-                    if rec.status == "running":
+                    if rec.status in ("running", "paused"):
                         rec.status = "cancelled" if rec.cancel_event.is_set() else "completed"
+                    rec.pause_event.set()
                     rec.progress_percent = 100
                     rec.finished_at = rec.finished_at or _now()
                     sample_out = next((i.output_path for i in rec.items if i.output_path), "")
@@ -166,11 +202,52 @@ class GlobalTaskCenter:
     def active_count(self) -> int:
         with self._lock:
             recs = list(self._tasks.values())
-        return sum(1 for r in recs if r.status == "running")
+        return sum(1 for r in recs if r.status in ("running", "paused"))
+
+    def pause_task(self, task_id: str) -> Optional[dict]:
+        rec = self._tasks.get(task_id)
+        if not rec:
+            return None
+        with rec.lock:
+            if rec.status == "running":
+                rec.status = "paused"
+                rec.pause_event.clear()
+        return rec.to_dict()
+
+    def resume_task(self, task_id: str) -> Optional[dict]:
+        rec = self._tasks.get(task_id)
+        if not rec:
+            return None
+        with rec.lock:
+            if rec.status == "paused":
+                rec.status = "running"
+                rec.pause_event.set()
+        return rec.to_dict()
 
     def cancel_task(self, task_id: str) -> Optional[dict]:
         rec = self._tasks.get(task_id)
         if not rec:
             return None
         rec.cancel_event.set()
+        rec.pause_event.set()
         return rec.to_dict()
+
+    def retry_failed(self, task_id: str) -> Optional[dict]:
+        rec = self._tasks.get(task_id)
+        if not rec:
+            return None
+        with rec.lock:
+            if rec.status in ("running", "paused"):
+                raise ValueError("任务仍在执行中，无法重试")
+            if rec.retry_factory is None:
+                raise ValueError("该任务类型不支持单独重试失败项")
+            failed_paths: list[str] = []
+            seen: set[str] = set()
+            for it in rec.items:
+                if it.status == "failed" and it.source_path and it.source_path not in seen:
+                    seen.add(it.source_path)
+                    failed_paths.append(it.source_path)
+            factory = rec.retry_factory
+        if not failed_paths:
+            raise ValueError("当前任务没有失败项可重试")
+        return factory(failed_paths)

@@ -103,7 +103,7 @@ def create_app(data_dir: Optional[str | Path] = None) -> FastAPI:
 
     @app.get("/api/health")
     def health():
-        running = [t for t in task_center.list_tasks(limit=10) if t.get("status") == "running"]
+        running = [t for t in task_center.list_tasks(limit=10) if t.get("status") in ("running", "paused")]
         active_pct = int(sum(int(t.get("progress_percent", 0)) for t in running) / len(running)) if running else 0
         return {
             "status": "ok",
@@ -131,6 +131,30 @@ def create_app(data_dir: Optional[str | Path] = None) -> FastAPI:
     @app.post("/api/tasks/{task_id}/cancel")
     def cancel_task(task_id: str):
         st = task_center.cancel_task(task_id)
+        if not st:
+            raise HTTPException(status_code=404, detail="未找到指定任务")
+        return st
+
+    @app.post("/api/tasks/{task_id}/pause")
+    def pause_task(task_id: str):
+        st = task_center.pause_task(task_id)
+        if not st:
+            raise HTTPException(status_code=404, detail="未找到指定任务")
+        return st
+
+    @app.post("/api/tasks/{task_id}/resume")
+    def resume_task(task_id: str):
+        st = task_center.resume_task(task_id)
+        if not st:
+            raise HTTPException(status_code=404, detail="未找到指定任务")
+        return st
+
+    @app.post("/api/tasks/{task_id}/retry-failed")
+    def retry_failed_task(task_id: str):
+        try:
+            st = task_center.retry_failed(task_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
         if not st:
             raise HTTPException(status_code=404, detail="未找到指定任务")
         return st
