@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, FolderOpen, Trash2, Sparkles, Loader2, Lock, ShieldCheck, KeyRound } from 'lucide-react';
 import { api } from './sealApi';
+import { APP_AUTHOR } from '../../types/common';
 import {
   APP_VERSION,
   type AppLockStatus,
@@ -668,7 +669,7 @@ export const LockScreenOverlay: React.FC<{
         <div>
           <h2 className="text-base font-bold">Seal Studio 已安全锁定</h2>
           <p className="text-xs text-slate-400 mt-1">
-            {APP_VERSION} · 请输入访问密码以保护电子印章库
+            {APP_VERSION}{APP_AUTHOR ? ` · ${APP_AUTHOR}` : ''} · 请输入访问密码以保护电子印章库
           </p>
         </div>
 

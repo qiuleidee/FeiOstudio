@@ -74,7 +74,7 @@ class PrefsPatchReq(BaseModel):
 
 
 def create_app(data_dir: Optional[str | Path] = None) -> FastAPI:
-    app = FastAPI(title=f"{APP_NAME} 本地核心引擎", version=APP_VERSION)
+    app = FastAPI(title=f"{APP_NAME} 本地核心引擎" + (f" ({APP_AUTHOR})" if APP_AUTHOR else ""), version=APP_VERSION)
 
     app.add_middleware(
         CORSMiddleware,

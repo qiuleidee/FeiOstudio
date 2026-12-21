@@ -20,11 +20,28 @@ Set-Location "$Root\backend"
   --collect-data tzdata `
   run_engine.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller 打包失败，退出码：$LASTEXITCODE" }
+$LocalBranding = "$Root\branding.local.json"
+$LocalAuthor = ""
+if (Test-Path $LocalBranding) {
+  Copy-Item $LocalBranding "$Root\backend\dist\feio-engine\branding.local.json" -Force
+  try { $LocalAuthor = ((Get-Content $LocalBranding -Raw -Encoding utf8 | ConvertFrom-Json).author + "").Trim() } catch {}
+}
 
 Write-Host "=== [2/4] 构建 Tauri Release 主程序与 NSIS 安装包 (v$Version) ===" -ForegroundColor Cyan
 Set-Location "$Root\frontend"
-npx tauri build --bundles nsis
-if ($LASTEXITCODE -ne 0) { throw "Tauri 构建失败，退出码：$LASTEXITCODE" }
+if ($LocalAuthor) {
+  $TmpTauriCfg = Join-Path $env:TEMP "feio_tauri_branding.json"
+  @{ app = @{ windows = @(@{ title = "飞鸥办公助手 v$Version ($LocalAuthor)" }) } } | ConvertTo-Json -Depth 5 | Set-Content -Path $TmpTauriCfg -Encoding utf8
+  try {
+    npx tauri build --bundles nsis --config $TmpTauriCfg
+    if ($LASTEXITCODE -ne 0) { throw "Tauri 构建失败，退出码：$LASTEXITCODE" }
+  } finally {
+    Remove-Item $TmpTauriCfg -Force -ErrorAction SilentlyContinue
+  }
+} else {
+  npx tauri build --bundles nsis
+  if ($LASTEXITCODE -ne 0) { throw "Tauri 构建失败，退出码：$LASTEXITCODE" }
+}
 
 Write-Host "=== [3/4] 组装绿色便携目录版与增量热更新包 ===" -ForegroundColor Cyan
 $PortDir = "$Root\release\FeiOStudio_Portable"

@@ -2,6 +2,7 @@
 .env.deploy
 .env
 .env.*
+branding.local.json
 
 # ===== Python =====
 .venv/

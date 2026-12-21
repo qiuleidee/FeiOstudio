@@ -34,6 +34,7 @@ import { SealPage } from './pages/SealPage';
 import { WatermarkPage } from './pages/WatermarkPage';
 import { WhiteboardPage } from './pages/WhiteboardPage';
 import {
+  APP_AUTHOR,
   APP_NAME,
   APP_TITLE,
   APP_VERSION,
@@ -81,6 +82,10 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
   }, [dark]);
+
+  useEffect(() => {
+    document.title = APP_AUTHOR ? `${APP_TITLE} ${APP_VERSION} (${APP_AUTHOR})` : `${APP_TITLE} ${APP_VERSION}`;
+  }, []);
 
   const showNotice = (msg: string) => {
     setToast(msg);
@@ -234,6 +239,11 @@ export default function App() {
           <span className="text-[10px] px-1.5 py-0.5 rounded bg-ocean-50 dark:bg-ocean-600/20 text-ocean-700 dark:text-blue-300 font-mono font-semibold">
             {APP_VERSION}
           </span>
+          {APP_AUTHOR && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-medium">
+              {APP_AUTHOR}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 text-xs shrink-0">
