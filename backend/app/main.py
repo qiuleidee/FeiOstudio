@@ -16,6 +16,14 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
 from app import APP_AUTHOR, APP_NAME, APP_VERSION, UPDATE_SERVER_URL
+from app.core.diagnostics import (
+    build_diagnostic_zip,
+    collect_env_info,
+    get_logger,
+    setup_logging,
+    tail_lines,
+    write_client_log,
+)
 from app.core.ffmpeg_mgr import ffmpeg_mgr
 from app.core.storage import AppStorage
 from app.core.task_center import GlobalTaskCenter
@@ -53,6 +61,12 @@ class UpdateDownloadReq(BaseModel):
     sha256: str = ""
 
 
+class ClientLogReq(BaseModel):
+    level: str = "error"
+    message: str
+    context: Optional[dict] = None
+
+
 class PrefsPatchReq(BaseModel):
     default_module: Optional[str] = None
     theme: Optional[str] = None
@@ -72,6 +86,10 @@ def create_app(data_dir: Optional[str | Path] = None) -> FastAPI:
 
     @app.exception_handler(Exception)
     async def _global_exception_handler(request: Request, exc: Exception):
+        try:
+            get_logger().error("接口异常 %s %s", request.method, request.url.path, exc_info=exc)
+        except Exception:
+            pass
         return JSONResponse(
             status_code=500,
             content={"detail": f"引擎处理异常：{exc}"},
@@ -79,6 +97,8 @@ def create_app(data_dir: Optional[str | Path] = None) -> FastAPI:
         )
 
     storage = AppStorage(base_dir=data_dir)
+    logs_dir = setup_logging(storage.base_dir / "logs")
+    get_logger().info("引擎启动：%s v%s，数据目录 %s", APP_NAME, APP_VERSION, storage.base_dir)
     task_center = GlobalTaskCenter(storage=storage)
 
     @app.get("/api/health")
@@ -174,6 +194,38 @@ def create_app(data_dir: Optional[str | Path] = None) -> FastAPI:
         else:
             subprocess.Popen(["xdg-open", target])
         return {"ok": True}
+
+    # ---------- 错误日志与一键诊断包 ----------
+    @app.post("/api/system/client-log")
+    def client_log(req: ClientLogReq):
+        write_client_log(req.level, req.message, req.context)
+        return {"ok": True}
+
+    @app.get("/api/system/error-logs")
+    def error_logs(lines: int = Query(200, ge=1, le=2000)):
+        return {
+            "logs_dir": str(logs_dir),
+            "engine": tail_lines(logs_dir / "engine.log", lines),
+            "client": tail_lines(logs_dir / "client.log", lines),
+        }
+
+    @app.post("/api/system/diagnostics/export")
+    def export_diagnostics(open_folder: bool = Query(True)):
+        out = build_diagnostic_zip(
+            target_dir=None,
+            fallback_dir=storage.updates_dir,
+            logs_dir=logs_dir,
+            extra_log_files=[storage.updates_dir / "silent_update.log"],
+            env_info=collect_env_info(APP_NAME, APP_VERSION, storage.base_dir, ffmpeg_mgr.status()),
+            preferences=storage.get_preferences(),
+            tasks=task_center.list_tasks(limit=20),
+        )
+        if open_folder and sys.platform == "win32":
+            try:
+                subprocess.Popen(["explorer", f"/select,{out}"])
+            except Exception:
+                pass
+        return {"ok": True, "path": str(out), "size_bytes": out.stat().st_size}
 
     # ---------- 通用预设与审计日志 ----------
     @app.get("/api/presets")

@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Callable, Optional
 
+from app.core.diagnostics import get_logger
 from app.core.storage import AppStorage
 
 
@@ -107,6 +108,10 @@ class GlobalTaskCenter:
             try:
                 runner(rec)
             except Exception as exc:
+                try:
+                    get_logger().error("任务异常终止 [%s] %s", rec.module, rec.title, exc_info=exc)
+                except Exception:
+                    pass
                 with rec.lock:
                     rec.status = "failed"
                     rec.finished_at = _now()
@@ -121,6 +126,17 @@ class GlobalTaskCenter:
                     rec.progress_percent = 100
                     rec.finished_at = rec.finished_at or _now()
                     sample_out = next((i.output_path for i in rec.items if i.output_path), "")
+                    try:
+                        failed_items = [i for i in rec.items if i.status == "failed"]
+                        if failed_items:
+                            get_logger().warning(
+                                "任务存在失败项 [%s] %s：%s",
+                                rec.module,
+                                rec.title,
+                                "；".join(f"{i.source_path} -> {i.message}" for i in failed_items[:10]),
+                            )
+                    except Exception:
+                        pass
                     self.storage.append_audit_log(
                         {
                             "task_id": rec.task_id,

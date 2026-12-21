@@ -1,4 +1,4 @@
-# FeiOStudio（飞鸥办公助手）v1.0.0 — By.邱磊
+# FeiOStudio（飞鸥办公助手）— By.邱磊
 
 六合一全能本地离线办公与文档处理工作台，纯本地运行（合同、标书、发票、内部资料绝不出本机），支持跨模块「处理完一键发送到下一模块」与云服务器在线无缝更新。
 
@@ -17,6 +17,10 @@
 - **安全与备份**：支持 PBKDF2 应用访问安全锁、全局任务中心、一键清理缓存与 `.feibak` 全套配置导入导出。
 
 ## 常用工程命令
-- 运行全量后端测试：`cd backend && .\.venv\Scripts\python.exe -m pytest -v`
-- 一键构建便携版：`.\scripts\build_portable.ps1`
-- 一键发布在线更新：`.\backend\.venv\Scripts\python.exe .\scripts\publish_release.py 1.0.1 <更新包路径>`
+- 运行全量后端回归测试：`cd backend && .\.venv\Scripts\python.exe -m pytest -v`
+- 前端类型检查与构建：`cd frontend && npm run build`
+- 一键全流程发版（改版本号 → 测试 → 构建 → 原子上传 → 校验 → 打标签推送 → 清理旧版）：
+  `.\scripts\release.ps1 -Version 1.0.11 -NotesFile .\docs\notes.md`
+- 本地仅构建不上传：`.\scripts\release.ps1 -Version 1.0.11 -NotesFile .\docs\notes.md -SkipPublish`
+- 服务器旧版本预览/清理：`.\backend\.venv\Scripts\python.exe .\scripts\server_tools.py cleanup --keep 3`（加 `--apply` 执行）
+- 校验线上版本可用性：`.\backend\.venv\Scripts\python.exe .\scripts\server_tools.py verify --version 1.0.10`

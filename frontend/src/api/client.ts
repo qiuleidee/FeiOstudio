@@ -95,6 +95,16 @@ export const coreApi = {
 
   backupExportUrl: () => `${API_BASE}/api/system/backup/export`,
 
+  exportDiagnostics: () =>
+    apiFetch<{ ok: boolean; path: string; size_bytes: number }>('/api/system/diagnostics/export', { method: 'POST' }),
+
+  clientLog: (level: 'error' | 'warning' | 'info', message: string, context?: Record<string, unknown>) =>
+    fetch(`${API_BASE}/api/system/client-log`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ level, message, context }),
+    }).catch(() => undefined),
+
   importBackup: async (file: File) => {
     const fd = new FormData();
     fd.append('file', file);

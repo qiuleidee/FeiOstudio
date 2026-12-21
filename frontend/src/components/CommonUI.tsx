@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   Loader2,
   RefreshCw,
+  LifeBuoy,
 } from 'lucide-react';
 import { APP_LOGO_DATA_URI } from '../assets/appLogo';
 import { coreApi } from '../api/client';
@@ -387,9 +388,31 @@ export const SystemSettingsModal: React.FC<{
                   />
                 </label>
               </div>
+
+              <div className="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                <div>
+                  <div className="font-medium">导出诊断包</div>
+                  <div className="text-[11px] text-slate-400">
+                    遇到报错时导出，包含运行日志与环境信息（不含印章、密码等隐私）
+                  </div>
+                </div>
+                <button
+                  onClick={async () => {
+                    try {
+                      const r = await coreApi.exportDiagnostics();
+                      setMsg(`诊断包已保存：${r.path}`);
+                    } catch (err) {
+                      setMsg(`导出失败：${(err as Error).message}`);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1"
+                >
+                  <LifeBuoy className="w-3.5 h-3.5" /> 导出
+                </button>
+              </div>
             </>
           )}
-          {msg && <p className="text-emerald-600 text-center">{msg}</p>}
+          {msg && <p className="text-emerald-600 text-center break-all">{msg}</p>}
         </div>
       </div>
     </div>
