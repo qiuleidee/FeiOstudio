@@ -16,8 +16,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 
-# 内存保留最近一次重命名映射，支持一键安全撤销
-_LAST_RENAME_BATCH: list[tuple[str, str]] = []  # (new_path, old_path)
+# 内存保留最近 10 次重命名映射栈，支持多步安全撤销
+_RENAME_UNDO_STACK: list[list[tuple[str, str]]] = []  # [[(new_path, old_path), ...]]
 
 
 def _unique_path(target: Path) -> Path:
@@ -77,6 +77,7 @@ class ArchiveSplitReq(BaseModel):
 def _compute_rename_plan(req: RenameRuleReq) -> list[dict]:
     today = datetime.now().strftime("%Y%m%d")
     plan: list[dict] = []
+    target_counts: dict[str, int] = {}
     for i, raw in enumerate(req.files):
         p = Path(raw)
         stem = p.stem
@@ -98,7 +99,12 @@ def _compute_rename_plan(req: RenameRuleReq) -> list[dict]:
             parts.append("_" + str(req.index_start + i).zfill(req.index_pad))
         new_name = "".join(parts) + p.suffix
         new_path = str(p.parent / new_name)
-        plan.append({"old_path": str(p), "old_name": p.name, "new_name": new_name, "new_path": new_path, "changed": new_name != p.name})
+        low_key = new_path.lower()
+        target_counts[low_key] = target_counts.get(low_key, 0) + 1
+        plan.append({"old_path": str(p), "old_name": p.name, "new_name": new_name, "new_path": new_path, "changed": new_name != p.name, "conflict": False})
+    for it in plan:
+        if target_counts.get(it["new_path"].lower(), 0) > 1:
+            it["conflict"] = True
     return plan
 
 
@@ -115,11 +121,10 @@ def register_filetools_routes() -> APIRouter:
 
     @router.post("/rename/preview")
     def rename_preview(req: RenameRuleReq):
-        return {"ok": True, "plan": _compute_rename_plan(req), "can_undo": len(_LAST_RENAME_BATCH) > 0}
+        return {"ok": True, "plan": _compute_rename_plan(req), "can_undo": len(_RENAME_UNDO_STACK) > 0, "undo_depth": len(_RENAME_UNDO_STACK)}
 
     @router.post("/rename/apply")
     def rename_apply(req: RenameRuleReq):
-        global _LAST_RENAME_BATCH
         plan = _compute_rename_plan(req)
         renamed: list[tuple[str, str]] = []
         errors: list[str] = []
@@ -134,25 +139,58 @@ def register_filetools_routes() -> APIRouter:
             except Exception as exc:
                 errors.append(f"{src.name}: {exc}")
         if renamed:
-            _LAST_RENAME_BATCH = renamed
-        return {"ok": True, "renamed_count": len(renamed), "errors": errors, "can_undo": len(_LAST_RENAME_BATCH) > 0}
+            _RENAME_UNDO_STACK.append(renamed)
+            if len(_RENAME_UNDO_STACK) > 10:
+                _RENAME_UNDO_STACK.pop(0)
+        return {"ok": True, "renamed_count": len(renamed), "errors": errors, "can_undo": len(_RENAME_UNDO_STACK) > 0, "undo_depth": len(_RENAME_UNDO_STACK)}
 
     @router.post("/rename/undo")
     def rename_undo():
-        global _LAST_RENAME_BATCH
-        if not _LAST_RENAME_BATCH:
+        if not _RENAME_UNDO_STACK:
             raise HTTPException(status_code=400, detail="没有可撤销的最近重命名记录")
+        batch = _RENAME_UNDO_STACK.pop()
         restored = 0
         errors: list[str] = []
-        for new_p, old_p in reversed(_LAST_RENAME_BATCH):
+        for new_p, old_p in reversed(batch):
             try:
                 if Path(new_p).exists() and not Path(old_p).exists():
                     Path(new_p).rename(old_p)
                     restored += 1
             except Exception as exc:
                 errors.append(str(exc))
-        _LAST_RENAME_BATCH = []
-        return {"ok": True, "restored_count": restored, "errors": errors}
+        return {"ok": True, "restored_count": restored, "errors": errors, "can_undo": len(_RENAME_UNDO_STACK) > 0, "undo_depth": len(_RENAME_UNDO_STACK)}
+
+    @router.post("/archive/inspect")
+    def archive_inspect(req: dict):
+        raw = str(req.get("path") or "")
+        p = Path(raw)
+        if not p.is_file():
+            raise HTTPException(status_code=400, detail="压缩包不存在")
+        entries: list[dict] = []
+        ext = p.suffix.lower()
+        try:
+            if ext == ".zip":
+                with zipfile.ZipFile(p, "r") as zf:
+                    for info in zf.infolist()[:500]:
+                        entries.append({
+                            "name": _decode_zip_name(info),
+                            "size_bytes": info.file_size,
+                            "is_dir": info.is_dir(),
+                            "encrypted": bool(info.flag_bits & 0x1),
+                        })
+            elif ext == ".7z":
+                import py7zr
+                with py7zr.SevenZipFile(p, mode="r") as sz:
+                    for info in sz.list()[:500]:
+                        entries.append({
+                            "name": info.filename,
+                            "size_bytes": info.uncompressed,
+                            "is_dir": info.is_directory,
+                            "encrypted": False,
+                        })
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"读取压缩包目录失败：{exc}")
+        return {"ok": True, "filename": p.name, "count": len(entries), "entries": entries}
 
     @router.post("/organize")
     def organize_dir(req: DirOrganizeReq):

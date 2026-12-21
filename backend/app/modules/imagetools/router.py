@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Literal
 
 import fitz
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import Response
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from pydantic import BaseModel, Field
 
@@ -65,8 +66,48 @@ class IdCardA4Req(BaseModel):
     front_path: str
     back_path: str = ""
     watermark_text: str = "仅供办理指定业务使用，他用无效"
+    wm_angle: int = Field(default=24, ge=-90, le=90)
+    wm_opacity: int = Field(default=95, ge=10, le=220)
+    wm_size: int = Field(default=34, ge=16, le=72)
+    wm_color: str = "#B41E1E"
     output_format: Literal["pdf", "png"] = "pdf"
     output_dir: str = ""
+
+
+def _render_idcard_canvas(req: IdCardA4Req) -> Image.Image:
+    a4_w, a4_h = 1654, 2339
+    card_w, card_h = 674, 425
+    canvas = Image.new("RGBA", (a4_w, a4_h), (255, 255, 255, 255))
+
+    def _place_card(img_path: str, center_y: int) -> None:
+        with Image.open(img_path) as raw:
+            im = ImageOps.exif_transpose(raw).convert("RGBA")
+        if im.height > im.width:
+            im = im.rotate(90, expand=True)
+        im = ImageOps.fit(im, (card_w, card_h), Image.Resampling.LANCZOS)
+        x0 = (a4_w - card_w) // 2
+        y0 = center_y - card_h // 2
+        canvas.paste(im, (x0, y0), im)
+        draw = ImageDraw.Draw(canvas)
+        draw.rectangle([x0, y0, x0 + card_w, y0 + card_h], outline=(180, 180, 180, 255), width=2)
+
+    _place_card(req.front_path, 760)
+    if req.back_path and Path(req.back_path).is_file():
+        _place_card(req.back_path, 1460)
+
+    wm = (req.watermark_text or "").strip()
+    if wm:
+        overlay = Image.new("RGBA", (a4_w, a4_h), (0, 0, 0, 0))
+        font = _load_cn_font(req.wm_size)
+        r_c, g_c, b_c = _hex_to_rgb(req.wm_color, (180, 30, 30))
+        tile = Image.new("RGBA", (1100, 140), (0, 0, 0, 0))
+        td = ImageDraw.Draw(tile)
+        td.text((20, 30), wm, font=font, fill=(r_c, g_c, b_c, req.wm_opacity))
+        rot = tile.rotate(req.wm_angle, expand=True, resample=Image.Resampling.BICUBIC)
+        for y in (520, 760, 1220, 1460):
+            overlay.alpha_composite(rot, ((a4_w - rot.width) // 2, y - rot.height // 2))
+        canvas = Image.alpha_composite(canvas, overlay)
+    return canvas.convert("RGB")
 
 
 class ImageConvertReq(BaseModel):
@@ -135,46 +176,34 @@ def register_imagetools_routes() -> APIRouter:
         canvas.save(out_p, format="JPEG" if ext == ".jpg" else "PNG", quality=93)
         return {"ok": True, "output_path": str(out_p), "width": canvas.width, "height": canvas.height}
 
+    @router.get("/thumb")
+    def img_thumb(path: str = Query(...), size: int = Query(360, ge=32, le=1200)):
+        p = Path(path)
+        if not p.is_file():
+            raise HTTPException(status_code=404, detail="图片不存在")
+        with Image.open(p) as raw:
+            im = ImageOps.exif_transpose(raw).convert("RGBA")
+            im.thumbnail((size, size), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            im.save(buf, format="PNG")
+            return Response(content=buf.getvalue(), media_type="image/png")
+
+    @router.post("/idcard-a4-preview")
+    def idcard_a4_preview(req: IdCardA4Req):
+        if not req.front_path or not Path(req.front_path).is_file():
+            raise HTTPException(status_code=400, detail="请先选择证件正面照片")
+        rgb = _render_idcard_canvas(req)
+        rgb.thumbnail((680, 960), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        rgb.save(buf, format="PNG")
+        return Response(content=buf.getvalue(), media_type="image/png")
+
     @router.post("/idcard-a4")
     def idcard_a4(req: IdCardA4Req):
         fp = Path(req.front_path)
         if not fp.is_file():
             raise HTTPException(status_code=400, detail="请选择证件正面照片")
-        # 200 DPI A4 画布：1654 x 2339 px；标准二代身份证物理尺寸 85.6 x 54 mm -> 674 x 425 px
-        a4_w, a4_h = 1654, 2339
-        card_w, card_h = 674, 425
-        canvas = Image.new("RGBA", (a4_w, a4_h), (255, 255, 255, 255))
-
-        def _place_card(img_path: str, center_y: int) -> None:
-            with Image.open(img_path) as raw:
-                im = ImageOps.exif_transpose(raw).convert("RGBA")
-            if im.height > im.width:
-                im = im.rotate(90, expand=True)
-            im = ImageOps.fit(im, (card_w, card_h), Image.Resampling.LANCZOS)
-            x0 = (a4_w - card_w) // 2
-            y0 = center_y - card_h // 2
-            canvas.paste(im, (x0, y0), im)
-            draw = ImageDraw.Draw(canvas)
-            draw.rectangle([x0, y0, x0 + card_w, y0 + card_h], outline=(180, 180, 180, 255), width=2)
-
-        _place_card(req.front_path, 760)
-        if req.back_path and Path(req.back_path).is_file():
-            _place_card(req.back_path, 1460)
-
-        wm = (req.watermark_text or "").strip()
-        if wm:
-            overlay = Image.new("RGBA", (a4_w, a4_h), (0, 0, 0, 0))
-            font = _load_cn_font(34)
-            # 在证件区域斜向铺排防盗用途水印
-            tile = Image.new("RGBA", (900, 120), (0, 0, 0, 0))
-            td = ImageDraw.Draw(tile)
-            td.text((20, 30), wm, font=font, fill=(180, 30, 30, 95))
-            rot = tile.rotate(24, expand=True, resample=Image.Resampling.BICUBIC)
-            for y in (520, 760, 1220, 1460):
-                overlay.alpha_composite(rot, ((a4_w - rot.width) // 2, y - rot.height // 2))
-            canvas = Image.alpha_composite(canvas, overlay)
-
-        rgb = canvas.convert("RGB")
+        rgb = _render_idcard_canvas(req)
         out_dir = Path(req.output_dir.strip()) if req.output_dir.strip() else fp.parent
         if req.output_format == "png":
             out_p = _safe_out(out_dir, "证件A4排版", "", ".png")

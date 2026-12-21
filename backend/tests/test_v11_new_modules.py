@@ -187,3 +187,22 @@ def test_imagetools_and_filetools(tmp_path: Path):
 
     sp = client.post("/api/filetools/archive/split-pack", json={"files": [str(rf1), str(rf2)], "archive_name": "out", "volume_mb": 1.0}).json()
     assert sp["ok"] and sp["part_count"] >= 1 and Path(sp["parts"][0]).exists()
+
+    # 压缩包不解压透视目录树 + A4 证件实时预览 + 财税专业 Excel 导出
+    ins = client.post("/api/filetools/archive/inspect", json={"path": str(zpath)}).json()
+    assert ins["ok"] and ins["count"] >= 1
+
+    prev = client.post("/api/imgtools/idcard-a4-preview", json={"front_path": str(im1), "watermark_text": "仅测试用"})
+    assert prev.status_code == 200 and prev.headers["content-type"] == "image/png"
+
+    spx = client.post(
+        "/api/finance/export-split-invoices",
+        json={"title": "测试开票单", "rate_pct": 13, "total_incl": 22600, "items": [{"index": 1, "incl": 11300, "excl": 10000, "tax": 1300}, {"index": 2, "incl": 11300, "excl": 10000, "tax": 1300}], "output_dir": str(tmp_path)},
+    ).json()
+    assert spx["ok"] and Path(spx["output_path"]).exists()
+
+    qtx = client.post(
+        "/api/finance/export-quote-sheet",
+        json={"title": "测试报价表", "items": [{"name": "设备", "qty": 2, "cost_unit": 1000, "sale_unit_incl": 1500, "rate_pct": 13}], "output_dir": str(tmp_path)},
+    ).json()
+    assert qtx["ok"] and Path(qtx["output_path"]).exists()

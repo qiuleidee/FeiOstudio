@@ -166,6 +166,35 @@ class PdfTablesReq(BaseModel):
     output_dir: str = ""
 
 
+class ExportEditedTablesReq(BaseModel):
+    source_path: str
+    tables: list[dict]  # [{"page": 1, "name": "第1页_表1", "rows": [[...]]}]
+    merge_sheets: bool = True
+    fmt: Literal["xlsx", "csv"] = "xlsx"
+    output_dir: str = ""
+
+
+def _inline_char_diff(old_s: str, new_s: str) -> tuple[list[dict], list[dict]]:
+    """计算两行文本的字词级精准差异，供前端深红/深绿高亮展示。"""
+    sm = difflib.SequenceMatcher(None, old_s, new_s)
+    old_chunks: list[dict] = []
+    new_chunks: list[dict] = []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            old_chunks.append({"op": "eq", "text": old_s[i1:i2]})
+            new_chunks.append({"op": "eq", "text": new_s[j1:j2]})
+        elif tag == "delete":
+            old_chunks.append({"op": "del", "text": old_s[i1:i2]})
+        elif tag == "insert":
+            new_chunks.append({"op": "ins", "text": new_s[j1:j2]})
+        elif tag == "replace":
+            if i2 > i1:
+                old_chunks.append({"op": "del", "text": old_s[i1:i2]})
+            if j2 > j1:
+                new_chunks.append({"op": "ins", "text": new_s[j1:j2]})
+    return old_chunks, new_chunks
+
+
 class DocCompareReq(BaseModel):
     old_path: str
     new_path: str
@@ -476,6 +505,82 @@ def register_doctools_routes(task_center: GlobalTaskCenter) -> APIRouter:
         wb.save(str(out_p))
         return {"ok": True, "output_path": str(out_p), "table_count": table_count, "row_count": row_total}
 
+    @router.post("/pdf/preview-tables")
+    def pdf_preview_tables(req: PdfInspectReq):
+        p = Path(req.path)
+        if not p.is_file():
+            raise HTTPException(status_code=400, detail="PDF 文件不存在")
+        tables_out: list[dict] = []
+        doc = fitz.open(str(p))
+        try:
+            for pno, pg in enumerate(doc):
+                finder = pg.find_tables()
+                for t_idx, tb in enumerate(getattr(finder, "tables", []) or []):
+                    rows = tb.extract() or []
+                    if not rows:
+                        continue
+                    clean_rows = [[(c or "").strip().replace("\n", " ") for c in r] for r in rows]
+                    tables_out.append({
+                        "page": pno + 1,
+                        "name": f"第{pno + 1}页_表{t_idx + 1}",
+                        "rows": clean_rows[:200],
+                        "row_count": len(clean_rows),
+                        "col_count": max((len(r) for r in clean_rows), default=0),
+                    })
+        finally:
+            doc.close()
+        return {"ok": True, "tables": tables_out, "table_count": len(tables_out)}
+
+    @router.post("/pdf/export-edited-tables")
+    def pdf_export_edited_tables(req: ExportEditedTablesReq):
+        if not req.tables:
+            raise HTTPException(status_code=400, detail="没有可导出的表格数据")
+        p = Path(req.source_path) if req.source_path else Path.home() / "Desktop" / "table.pdf"
+        out_dir = Path(req.output_dir.strip()) if req.output_dir.strip() else p.parent
+        if req.fmt == "csv":
+            import csv
+            out_p = _safe_out(out_dir, p.stem, "_提取表格", ".csv")
+            with open(out_p, "w", encoding="utf-8-sig", newline="") as f:
+                w = csv.writer(f)
+                for tb in req.tables:
+                    w.writerow([f"--- {tb.get('name', '表格')} ---"])
+                    for r in tb.get("rows", []):
+                        w.writerow(r)
+            return {"ok": True, "output_path": str(out_p)}
+
+        out_p = _safe_out(out_dir, p.stem, "_提取表格", ".xlsx")
+        wb = Workbook()
+        header_fill = PatternFill("solid", fgColor="DBEAFE")
+        bold_font = Font(bold=True)
+        ws_merged = wb.active
+        ws_merged.title = "合并表格"
+        used = False
+        for tb in req.tables:
+            rows = tb.get("rows") or []
+            if not rows:
+                continue
+            if req.merge_sheets:
+                ws = ws_merged
+                if used:
+                    ws.append([])
+                ws.append([f"--- {tb.get('name', '表格')} ---"])
+                used = True
+            else:
+                if not used:
+                    ws = ws_merged
+                    ws.title = str(tb.get("name") or "表1")[:31]
+                    used = True
+                else:
+                    ws = wb.create_sheet(title=str(tb.get("name") or "表")[:31])
+            for r_i, row in enumerate(rows):
+                ws.append(row)
+                if r_i == 0:
+                    for cell in ws[ws.max_row]:
+                        cell.font = bold_font
+                        cell.fill = header_fill
+        wb.save(str(out_p))
+        return {"ok": True, "output_path": str(out_p)}
+
     # ---------- N1: 合同 / 文档智能比对 ----------
     @router.post("/compare")
     def compare_docs(req: DocCompareReq):
@@ -499,7 +604,16 @@ def register_doctools_routes(task_center: GlobalTaskCenter) -> APIRouter:
                 for k in range(span):
                     o_txt = old_lines[i1 + k] if i1 + k < i2 else ""
                     n_txt = new_lines[j1 + k] if j1 + k < j2 else ""
-                    diffs.append({"type": "replace", "old_line": (i1 + k + 1) if o_txt else None, "new_line": (j1 + k + 1) if n_txt else None, "old": o_txt, "new": n_txt})
+                    oc, nc = _inline_char_diff(o_txt, n_txt)
+                    diffs.append({
+                        "type": "replace",
+                        "old_line": (i1 + k + 1) if o_txt else None,
+                        "new_line": (j1 + k + 1) if n_txt else None,
+                        "old": o_txt,
+                        "new": n_txt,
+                        "old_chunks": oc,
+                        "new_chunks": nc,
+                    })
             elif tag == "delete":
                 removed += i2 - i1
                 for k in range(i1, i2):
@@ -571,12 +685,15 @@ def register_doctools_routes(task_center: GlobalTaskCenter) -> APIRouter:
         seen: set[tuple[str, str]] = set()
         for src_name, text in sources:
             for key, label, rgx in compiled:
-                for m in rgx.findall(text):
-                    val = (m if isinstance(m, str) else m[0]).strip()
+                for m in rgx.finditer(text):
+                    val = m.group(0).strip()
                     if not val or (key, val) in seen:
                         continue
                     seen.add((key, val))
-                    results.append({"category": label, "value": val, "source": src_name})
+                    s0 = max(0, m.start() - 18)
+                    s1 = min(len(text), m.end() + 18)
+                    ctx = text[s0:s1].replace("\n", " ").strip()
+                    results.append({"category": label, "value": val, "source": src_name, "context": ctx})
 
         excel_path = ""
         if req.export_excel and results:
