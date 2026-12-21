@@ -1,7 +1,7 @@
 {
   "name": "feio-studio-frontend",
   "private": true,
-  "version": "1.0.10",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port 1425 --strictPort",
