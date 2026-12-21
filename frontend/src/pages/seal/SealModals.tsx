@@ -668,7 +668,7 @@ export const LockScreenOverlay: React.FC<{
         <div>
           <h2 className="text-base font-bold">Seal Studio 已安全锁定</h2>
           <p className="text-xs text-slate-400 mt-1">
-            {APP_VERSION} · By.邱磊 · 请输入访问密码以保护电子印章库
+            {APP_VERSION} · 请输入访问密码以保护电子印章库
           </p>
         </div>
 

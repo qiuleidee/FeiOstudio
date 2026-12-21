@@ -1,8 +1,8 @@
 [package]
 name = "feio-studio"
 version = "1.0.10"
-description = "FeiOStudio 飞鸥办公助手 — 六合一全能本地办公工作台 (By.邱磊)"
-authors = ["邱磊"]
+description = "FeiOStudio 飞鸥办公助手 — 六合一全能本地办公工作台"
+authors = ["FeiOStudio"]
 edition = "2021"
 
 [build-dependencies]

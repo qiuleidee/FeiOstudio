@@ -1,7 +1,7 @@
 export const APP_NAME = 'FeiOStudio';
 export const APP_TITLE = '飞鸥办公助手';
 export const APP_VERSION = 'v1.0.10';
-export const APP_AUTHOR = 'By.邱磊';
+export const APP_AUTHOR = '';
 
 export type ModuleId =
   | 'dashboard'

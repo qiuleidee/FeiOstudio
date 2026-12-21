@@ -29,7 +29,7 @@ def test_phase1_full_chain_whiteboard_to_seal_to_metadata(tmp_path: Path):
 
     # 1. 健康检查 + FFmpeg + 安全锁 + 偏好设置
     h = client.get("/api/health").json()
-    assert h["status"] == "ok" and h["app"] == "FeiOStudio" and h["author"] == "By.邱磊"
+    assert h["status"] == "ok" and h["app"] == "FeiOStudio"
     assert h["ffmpeg"]["available"] is True
 
     lk = client.post("/api/security/lock-config", json={"enabled": True, "new_password": "feio888", "auto_lock_minutes": 10}).json()

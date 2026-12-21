@@ -19,7 +19,6 @@ import {
 import { APP_LOGO_DATA_URI } from '../assets/appLogo';
 import { coreApi } from '../api/client';
 import {
-  APP_AUTHOR,
   APP_NAME,
   APP_VERSION,
   WORK_MODULES,
@@ -735,7 +734,7 @@ export const LockScreenOverlay: React.FC<{ onUnlocked: () => void }> = ({ onUnlo
         <img src={APP_LOGO_DATA_URI} alt="飞鸥办公助手" className="w-14 h-14 mx-auto rounded-2xl shadow-lg object-contain" />
         <div>
           <h2 className="text-base font-bold">{APP_NAME} 已安全锁定</h2>
-          <p className="text-xs text-slate-400 mt-1">{APP_VERSION} · {APP_AUTHOR}</p>
+          <p className="text-xs text-slate-400 mt-1">{APP_VERSION}</p>
         </div>
         <div className="relative">
           <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
